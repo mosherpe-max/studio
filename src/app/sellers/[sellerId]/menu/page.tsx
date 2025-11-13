@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { getMenuBySellerId, getSellerById, MenuItem } from '@/lib/placeholder-data';
-import { notFound } from 'next/navigation';
+import { notFound, useParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Beer, Cookie, CupSoda, ShoppingCart } from 'lucide-react';
@@ -26,9 +26,11 @@ interface CartItem {
     quantity: number;
 }
 
-function MenuPage({ params }: { params: { sellerId: string } }) {
-  const seller = getSellerById(params.sellerId);
-  const menu = getMenuBySellerId(params.sellerId);
+function MenuPage() {
+  const params = useParams();
+  const sellerId = params.sellerId as string;
+  const seller = getSellerById(sellerId);
+  const menu = getMenuBySellerId(sellerId);
   const [cart, setCart] = useState<CartItem[]>([]);
 
   if (!seller) {
