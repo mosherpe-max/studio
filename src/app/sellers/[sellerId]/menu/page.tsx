@@ -1,3 +1,5 @@
+"use client";
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { getMenuBySellerId, getSellerById, MenuItem } from '@/lib/placeholder-data';
@@ -8,11 +10,10 @@ import { Beer, Cookie, CupSoda, ShoppingCart } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { QuantitySelector } from '@/components/quantity-selector';
+import { useState } from 'react';
 
 // Note: This is a simplified client component to manage cart state.
 // In a real app, this would be handled by a global state manager (e.g., Context, Zustand, Redux).
-"use client";
-import { useState } from 'react';
 
 const categoryIcons = {
   beer: <Beer className="h-5 w-5" />,
