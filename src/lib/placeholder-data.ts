@@ -1,0 +1,97 @@
+export interface MenuItem {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: 'drinks' | 'snacks' | 'beer';
+  image: string;
+}
+
+export interface Seller {
+  id: string;
+  name: string;
+  location: { lat: number; lng: number };
+}
+
+export interface Order {
+    id: string;
+    sellerId: string;
+    buyerLocation: { lat: number; lng: number };
+    status: 'Placed' | 'In Progress' | 'Out for Delivery' | 'Delivered';
+    items: {
+      itemId: string;
+      quantity: number;
+    }[];
+    driverLocation: { lat: number; lng: number };
+    total: number;
+    createdAt: string;
+}
+
+export const sellers: Seller[] = [
+  {
+    id: 'pebble-beach',
+    name: 'Pebble Beach Golf Links',
+    location: { lat: 36.5683, lng: -121.9496 },
+  },
+  {
+    id: 'augusta-national',
+    name: 'Augusta National Golf Club',
+    location: { lat: 33.5023, lng: -82.0225 },
+  },
+];
+
+export const menus: Record<string, MenuItem[]> = {
+  'pebble-beach': [
+    { id: 'pb-item-1', name: 'Craft IPA', description: 'A refreshing local India Pale Ale.', price: 8.50, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
+    { id: 'pb-item-2', name: 'Classic Hot Dog', description: 'All-beef frank served with your choice of toppings.', price: 6.00, category: 'snacks', image: 'https://picsum.photos/seed/hotdog1/200/200' },
+    { id: 'pb-item-3', name: 'Gatorade', description: 'Cool Blue or Fruit Punch.', price: 4.00, category: 'drinks', image: 'https://picsum.photos/seed/drink1/200/200' },
+    { id: 'pb-item-4', name: 'Pretzel Twists', description: 'Salty, crunchy, and satisfying.', price: 3.00, category: 'snacks', image: 'https://picsum.photos/seed/snack1/200/200' },
+    { id: 'pb-item-5', name: 'Domestic Lager', description: 'A light, crisp, and easy-drinking beer.', price: 7.00, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
+  ],
+  'augusta-national': [
+    { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
+    { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
+    { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
+    { id: 'an-item-4', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
+  ]
+};
+
+export const orders: Order[] = [
+  {
+    id: 'order-123',
+    sellerId: 'pebble-beach',
+    buyerLocation: { lat: 36.571, lng: -121.952 },
+    status: 'In Progress',
+    items: [
+      { itemId: 'pb-item-1', quantity: 2 },
+      { itemId: 'pb-item-2', quantity: 1 }
+    ],
+    driverLocation: { lat: 36.569, lng: -121.950 },
+    total: 23.00,
+    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString()
+  },
+  {
+    id: 'order-456',
+    sellerId: 'pebble-beach',
+    buyerLocation: { lat: 36.578, lng: -121.948 },
+    status: 'Placed',
+    items: [
+      { itemId: 'pb-item-3', quantity: 4 }
+    ],
+    driverLocation: { lat: 36.569, lng: -121.950 },
+    total: 16.00,
+    createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString()
+  }
+];
+
+export const getMenuBySellerId = (sellerId: string): MenuItem[] => {
+  return menus[sellerId] || [];
+}
+
+export const getOrderById = (orderId: string): Order | undefined => {
+  return orders.find(o => o.id === orderId);
+}
+
+export const getSellerById = (sellerId: string): Seller | undefined => {
+  return sellers.find(s => s.id === sellerId);
+}

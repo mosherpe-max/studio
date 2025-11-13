@@ -1,0 +1,97 @@
+"use client";
+
+import { useState } from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { MapView } from '@/components/map';
+import { orders as mockOrders, getMenuBySellerId } from '@/lib/placeholder-data';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { formatDistanceToNow } from 'date-fns';
+import { MapPin, CheckCircle } from 'lucide-react';
+
+export default function DriverDashboard() {
+    const [isActive, setIsActive] = useState(true);
+    const orders = mockOrders.filter(o => o.status !== 'Delivered');
+
+    const driverLocation = { lat: 36.569, lng: -121.950 };
+    const buyerLocations = orders.map(o => ({...o.buyerLocation, type: 'buyer' as const}));
+    const allMarkers = [{ ...driverLocation, type: 'driver' as const }, ...buyerLocations];
+    const mapCenter = driverLocation;
+
+    return (
+        <div className="container mx-auto px-4 py-8">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4">
+                <h1 className="text-3xl font-bold font-headline">Driver Dashboard</h1>
+                <div className="flex items-center space-x-2">
+                    <Switch id="active-status" checked={isActive} onCheckedChange={setIsActive} />
+                    <Label htmlFor="active-status" className="text-lg">{isActive ? 'Active' : 'Inactive'}</Label>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="lg:col-span-2">
+                    <Card className="shadow-lg h-full">
+                         <CardHeader>
+                            <CardTitle>Order Locations</CardTitle>
+                            <CardDescription>Live map of your location and pending orders.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="h-[600px] w-full rounded-lg overflow-hidden">
+                                <MapView center={mapCenter} markers={allMarkers} zoom={14} />
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <div className="lg:col-span-1">
+                    <Card className="shadow-lg">
+                        <CardHeader>
+                            <CardTitle>Active Orders ({orders.length})</CardTitle>
+                            <CardDescription>Orders waiting for delivery.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4 max-h-[600px] overflow-y-auto">
+                           {orders.length > 0 ? orders.map(order => {
+                               const menu = getMenuBySellerId(order.sellerId);
+                               return (
+                                <Card key={order.id} className="bg-secondary">
+                                    <CardHeader>
+                                        <CardTitle className="text-base flex justify-between">
+                                            Order #{order.id}
+                                            <span className="text-sm font-normal text-muted-foreground">
+                                                {formatDistanceToNow(new Date(order.createdAt), {addSuffix: true})}
+                                            </span>
+                                        </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="space-y-1 text-sm">
+                                            {order.items.map(({ itemId, quantity }) => {
+                                                const item = menu.find(i => i.id === itemId);
+                                                return <p key={itemId}>{item?.name} x{quantity}</p>
+                                            })}
+                                        </div>
+                                        <Separator className="my-3"/>
+                                        <div className="flex flex-col gap-3">
+                                            <Button size="sm" variant="outline" className="justify-start">
+                                                <MapPin className="mr-2 h-4 w-4"/>
+                                                Navigate to Location
+                                            </Button>
+                                            <Button size="sm" className="w-full">
+                                                <CheckCircle className="mr-2 h-4 w-4"/>
+                                                Mark as Delivered
+                                            </Button>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                               );
+                           }) : (
+                               <p className="text-muted-foreground text-center py-16">No active orders.</p>
+                           )}
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+        </div>
+    );
+}
