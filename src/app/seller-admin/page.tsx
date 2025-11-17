@@ -50,7 +50,7 @@ const menuItemSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters." }),
   description: z.string().min(10, { message: "Description must be at least 10 characters." }),
   price: z.coerce.number().positive({ message: "Price must be a positive number." }),
-  category: z.enum(['drinks', 'snacks', 'beer']),
+  category: z.enum(['beer', 'cocktails', 'soft-drinks', 'snacks']),
 });
 
 
@@ -155,9 +155,10 @@ export default function SellerAdminDashboard() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="drinks">Drinks</SelectItem>
-                          <SelectItem value="snacks">Snacks</SelectItem>
                           <SelectItem value="beer">Beer</SelectItem>
+                          <SelectItem value="cocktails">Cocktails</SelectItem>
+                          <SelectItem value="soft-drinks">Soft Drinks</SelectItem>
+                          <SelectItem value="snacks">Snacks</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -193,7 +194,7 @@ export default function SellerAdminDashboard() {
               {menu.map(item => (
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell><span className="capitalize">{item.category}</span></TableCell>
+                  <TableCell><span className="capitalize">{item.category.replace('-', ' ')}</span></TableCell>
                   <TableCell>${item.price.toFixed(2)}</TableCell>
                   <TableCell>
                     <Badge className="bg-green-500 text-white">Available</Badge>

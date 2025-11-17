@@ -1,3 +1,4 @@
+
 "use client";
 
 import Image from 'next/image';
@@ -6,7 +7,7 @@ import { getMenuBySellerId, getSellerById, MenuItem } from '@/lib/placeholder-da
 import { notFound, useParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Beer, Cookie, CupSoda, ShoppingCart } from 'lucide-react';
+import { Beer, Cookie, CupSoda, GlassWater, ShoppingCart } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { QuantitySelector } from '@/components/quantity-selector';
@@ -18,7 +19,8 @@ import { useState } from 'react';
 const categoryIcons = {
   beer: <Beer className="h-5 w-5" />,
   snacks: <Cookie className="h-5 w-5" />,
-  drinks: <CupSoda className="h-5 w-5" />,
+  'soft-drinks': <CupSoda className="h-5 w-5" />,
+  cocktails: <GlassWater className="h-5 w-5" />,
 };
 
 interface CartItem {
@@ -80,7 +82,7 @@ function MenuPage() {
                                 <CardTitle className="text-lg font-headline">{item.name}</CardTitle>
                                 <Badge variant="secondary" className="flex items-center gap-1">
                                     {categoryIcons[item.category]}
-                                    <span className="capitalize">{item.category}</span>
+                                    <span className="capitalize">{item.category.replace('-', ' ')}</span>
                                 </Badge>
                             </div>
                             <CardDescription className="mt-1">{item.description}</CardDescription>

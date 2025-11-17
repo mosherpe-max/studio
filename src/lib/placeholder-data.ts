@@ -1,9 +1,10 @@
+
 export interface MenuItem {
   id: string;
   name: string;
   description: string;
   price: number;
-  category: 'drinks' | 'snacks' | 'beer';
+  category: 'beer' | 'cocktails' | 'soft-drinks' | 'snacks';
   image: string;
 }
 
@@ -44,13 +45,13 @@ export const menus: Record<string, MenuItem[]> = {
   'pebble-beach': [
     { id: 'pb-item-1', name: 'Craft IPA', description: 'A refreshing local India Pale Ale.', price: 8.50, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
     { id: 'pb-item-2', name: 'Classic Hot Dog', description: 'All-beef frank served with your choice of toppings.', price: 6.00, category: 'snacks', image: 'https://picsum.photos/seed/hotdog1/200/200' },
-    { id: 'pb-item-3', name: 'Gatorade', description: 'Cool Blue or Fruit Punch.', price: 4.00, category: 'drinks', image: 'https://picsum.photos/seed/drink1/200/200' },
+    { id: 'pb-item-3', name: 'Gatorade', description: 'Cool Blue or Fruit Punch.', price: 4.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink1/200/200' },
     { id: 'pb-item-4', name: 'Pretzel Twists', description: 'Salty, crunchy, and satisfying.', price: 3.00, category: 'snacks', image: 'https://picsum.photos/seed/snack1/200/200' },
     { id: 'pb-item-5', name: 'Domestic Lager', description: 'A light, crisp, and easy-drinking beer.', price: 7.00, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
   ],
   'augusta-national': [
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
-    { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
+    { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
     { id: 'an-item-4', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
   ]
