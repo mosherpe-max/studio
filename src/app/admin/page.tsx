@@ -46,6 +46,7 @@ export default function AdminDashboard() {
   const { toast } = useToast();
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
 
   const form = useForm<z.infer<typeof sellerSchema>>({
     resolver: zodResolver(sellerSchema),
@@ -56,23 +57,53 @@ export default function AdminDashboard() {
     },
   });
 
-  function onSubmit(values: z.infer<typeof sellerSchema>) {
-    const newSeller: Seller = {
-      id: `seller-${Date.now()}`,
-      name: values.name,
-      location: {
-        lat: values.lat,
-        lng: values.lng,
-      },
-    };
-    setSellers(prevSellers => [newSeller, ...prevSellers]);
-    toast({
-        title: "Seller Created",
-        description: `${newSeller.name} has been added.`,
+  function openEditDialog(seller: Seller) {
+    setEditingSeller(seller);
+    form.reset({
+      name: seller.name,
+      lat: seller.location.lat,
+      lng: seller.location.lng,
     });
+    setIsDialogOpen(true);
+  }
+
+  function openNewDialog() {
+    setEditingSeller(null);
+    form.reset({
+      name: "",
+      lat: 0,
+      lng: 0,
+    });
+    setIsDialogOpen(true);
+  }
+
+
+  function onSubmit(values: z.infer<typeof sellerSchema>) {
+    if (editingSeller) {
+      setSellers(prevSellers => prevSellers.map(s => s.id === editingSeller.id ? { ...s, name: values.name, location: { lat: values.lat, lng: values.lng } } : s));
+      toast({
+        title: "Seller Updated",
+        description: `${values.name} has been updated.`,
+      });
+    } else {
+      const newSeller: Seller = {
+        id: `seller-${Date.now()}`,
+        name: values.name,
+        location: {
+          lat: values.lat,
+          lng: values.lng,
+        },
+      };
+      setSellers(prevSellers => [newSeller, ...prevSellers]);
+      toast({
+          title: "Seller Created",
+          description: `${newSeller.name} has been added.`,
+      });
+    }
     
     form.reset();
     setIsDialogOpen(false);
+    setEditingSeller(null);
   }
 
   return (
@@ -81,15 +112,15 @@ export default function AdminDashboard() {
         <h1 className="text-3xl font-bold font-headline">Admin Dashboard</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button onClick={openNewDialog}>
               <PlusCircle className="mr-2 h-4 w-4" /> Create Seller
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[425px]">
             <DialogHeader>
-              <DialogTitle>Create New Seller</DialogTitle>
+              <DialogTitle>{editingSeller ? 'Edit Seller' : 'Create New Seller'}</DialogTitle>
               <DialogDescription>
-                Fill out the details for the new course seller. Click save when you're done.
+                {editingSeller ? "Update the details for this seller." : "Fill out the details for the new course seller. Click save when you're done."}
               </DialogDescription>
             </DialogHeader>
             <Form {...form}>
@@ -176,7 +207,7 @@ export default function AdminDashboard() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>Edit Seller</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openEditDialog(seller)}>Edit Seller</DropdownMenuItem>
                         <DropdownMenuItem>View Dashboard</DropdownMenuItem>
                         <DropdownMenuItem className="text-red-600">Deactivate</DropdownMenuItem>
                       </DropdownMenuContent>
