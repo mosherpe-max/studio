@@ -28,6 +28,17 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+  } from "@/components/ui/alert-dialog"
+import {
   Form,
   FormControl,
   FormField,
@@ -47,17 +58,23 @@ import {
 import { useToast } from '@/hooks/use-toast';
 
 const menuItemSchema = z.object({
+  id: z.string().optional(),
   name: z.string().min(2, { message: "Name must be at least 2 characters." }),
   description: z.string().min(10, { message: "Description must be at least 10 characters." }),
   price: z.coerce.number().positive({ message: "Price must be a positive number." }),
   category: z.enum(['beer', 'cocktails', 'soft-drinks', 'snacks']),
 });
 
+type MenuItemWithStatus = MenuItem & { status: 'Available' | 'Unavailable' };
+
 
 export default function SellerAdminDashboard() {
   const { toast } = useToast();
-  const [menu, setMenu] = useState(() => getMenuBySellerId('pebble-beach'));
+  const [menu, setMenu] = useState<MenuItemWithStatus[]>(() => 
+    getMenuBySellerId('pebble-beach').map(item => ({...item, status: 'Available'}))
+  );
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<MenuItemWithStatus | null>(null);
 
   const form = useForm<z.infer<typeof menuItemSchema>>({
     resolver: zodResolver(menuItemSchema),
@@ -69,19 +86,72 @@ export default function SellerAdminDashboard() {
     },
   });
 
-  function onSubmit(values: z.infer<typeof menuItemSchema>) {
-    const newItem: MenuItem = {
-      id: `new-item-${Date.now()}`,
-      ...values,
-      image: `https://picsum.photos/seed/${Math.random()}/200/200`,
-    };
-    setMenu(prevMenu => [newItem, ...prevMenu]);
-    toast({
-      title: "Item Added",
-      description: `${newItem.name} has been added to the menu.`,
+  function openEditDialog(item: MenuItemWithStatus) {
+    setEditingItem(item);
+    form.reset(item);
+    setIsDialogOpen(true);
+  }
+
+  function openNewDialog() {
+    setEditingItem(null);
+    form.reset({
+        name: "",
+        description: "",
+        price: 0,
+        category: "snacks",
     });
+    setIsDialogOpen(true);
+  }
+
+  function onSubmit(values: z.infer<typeof menuItemSchema>) {
+    if (editingItem) {
+        // Update existing item
+        setMenu(prevMenu => prevMenu.map(item => item.id === editingItem.id ? { ...item, ...values } : item));
+        toast({
+            title: "Item Updated",
+            description: `${values.name} has been updated.`,
+        });
+    } else {
+        // Add new item
+        const newItem: MenuItemWithStatus = {
+            id: `new-item-${Date.now()}`,
+            ...values,
+            image: `https://picsum.photos/seed/${Math.random()}/200/200`,
+            status: 'Available',
+        };
+        setMenu(prevMenu => [newItem, ...prevMenu]);
+        toast({
+            title: "Item Added",
+            description: `${newItem.name} has been added to the menu.`,
+        });
+    }
+    
     form.reset();
     setIsDialogOpen(false);
+    setEditingItem(null);
+  }
+
+  function deleteItem(itemId: string) {
+    setMenu(prevMenu => prevMenu.filter(item => item.id !== itemId));
+    toast({
+        title: "Item Deleted",
+        description: "The menu item has been removed.",
+        variant: "destructive"
+    });
+  }
+
+  function toggleAvailability(itemId: string) {
+    setMenu(prevMenu => prevMenu.map(item => {
+        if (item.id === itemId) {
+            const newStatus = item.status === 'Available' ? 'Unavailable' : 'Available';
+            toast({
+                title: `Item ${newStatus}`,
+                description: `${item.name} is now ${newStatus.toLowerCase()}.`
+            })
+            return { ...item, status: newStatus };
+        }
+        return item;
+    }));
   }
   
   return (
@@ -90,15 +160,15 @@ export default function SellerAdminDashboard() {
         <h1 className="text-3xl font-bold font-headline">Pebble Beach Dashboard</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button onClick={openNewDialog}>
               <PlusCircle className="mr-2 h-4 w-4" /> Add Menu Item
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[425px]">
             <DialogHeader>
-              <DialogTitle>Add New Menu Item</DialogTitle>
+              <DialogTitle>{editingItem ? 'Edit Menu Item' : 'Add New Menu Item'}</DialogTitle>
               <DialogDescription>
-                Fill out the details for the new menu item. Click save when you're done.
+                {editingItem ? 'Update the details for this menu item.' : "Fill out the details for the new menu item. Click save when you're done."}
               </DialogDescription>
             </DialogHeader>
             <Form {...form}>
@@ -197,7 +267,9 @@ export default function SellerAdminDashboard() {
                   <TableCell><span className="capitalize">{item.category.replace('-', ' ')}</span></TableCell>
                   <TableCell>${item.price.toFixed(2)}</TableCell>
                   <TableCell>
-                    <Badge className="bg-green-500 text-white">Available</Badge>
+                    <Badge className={item.status === 'Available' ? "bg-green-500 text-white" : "bg-gray-500 text-white"}>
+                        {item.status}
+                    </Badge>
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
@@ -208,9 +280,34 @@ export default function SellerAdminDashboard() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>Edit Item</DropdownMenuItem>
-                        <DropdownMenuItem>Mark as Unavailable</DropdownMenuItem>
-                        <DropdownMenuItem className="text-red-600">Delete Item</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openEditDialog(item)}>
+                            Edit Item
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => toggleAvailability(item.id)}>
+                            {item.status === 'Available' ? 'Mark as Unavailable' : 'Mark as Available'}
+                        </DropdownMenuItem>
+                        <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-red-600">
+                                    Delete Item
+                                </DropdownMenuItem>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    This action cannot be undone. This will permanently delete the item
+                                    and remove its data from our servers.
+                                </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => deleteItem(item.id)}>
+                                    Continue
+                                </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
