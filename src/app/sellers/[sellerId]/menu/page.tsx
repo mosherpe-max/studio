@@ -1,7 +1,6 @@
 
 "use client";
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { getMenuBySellerId, getSellerById, MenuItem } from '@/lib/placeholder-data';
 import { notFound, useParams } from 'next/navigation';
@@ -68,14 +67,6 @@ function MenuPage() {
             <div className="grid gap-6">
                 {menu.map(item => (
                 <Card key={item.id} className="flex flex-col sm:flex-row items-start overflow-hidden shadow-sm">
-                    <Image 
-                        src={item.image} 
-                        alt={item.name}
-                        width={150}
-                        height={150}
-                        className="object-cover w-full sm:w-[150px] h-[150px]"
-                        data-ai-hint="food drink"
-                    />
                     <div className="p-4 flex flex-col justify-between flex-grow w-full">
                         <div>
                             <div className="flex justify-between items-start">
