@@ -12,6 +12,7 @@ export interface Seller {
   id: string;
   name: string;
   location: { lat: number; lng: number };
+  status: 'active' | 'inactive';
 }
 
 export interface Order {
@@ -33,11 +34,13 @@ export const sellers: Seller[] = [
     id: 'pebble-beach',
     name: 'Pebble Beach Golf Links',
     location: { lat: 36.5683, lng: -121.9496 },
+    status: 'active',
   },
   {
     id: 'augusta-national',
     name: 'Augusta National Golf Club',
     location: { lat: 33.5023, lng: -82.0225 },
+    status: 'active',
   },
 ];
 

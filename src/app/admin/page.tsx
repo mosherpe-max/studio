@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 const sellerSchema = z.object({
   name: z.string().min(2, { message: "Course name must be at least 2 characters." }),
@@ -93,6 +94,7 @@ export default function AdminDashboard() {
           lat: values.lat,
           lng: values.lng,
         },
+        status: 'active',
       };
       setSellers(prevSellers => [newSeller, ...prevSellers]);
       toast({
@@ -104,6 +106,23 @@ export default function AdminDashboard() {
     form.reset();
     setIsDialogOpen(false);
     setEditingSeller(null);
+  }
+
+  function toggleSellerStatus(sellerId: string) {
+    setSellers(prevSellers => {
+        const updatedSellers = prevSellers.map(seller => {
+            if (seller.id === sellerId) {
+                const newStatus = seller.status === 'active' ? 'inactive' : 'active';
+                toast({
+                    title: `Seller ${newStatus === 'active' ? 'Activated' : 'Deactivated'}`,
+                    description: `${seller.name}'s status has been updated.`,
+                });
+                return { ...seller, status: newStatus };
+            }
+            return seller;
+        });
+        return updatedSellers;
+    });
   }
 
   return (
@@ -195,7 +214,12 @@ export default function AdminDashboard() {
                 <TableRow key={seller.id}>
                   <TableCell className="font-medium">{seller.name}</TableCell>
                   <TableCell>
-                    <Badge className="bg-green-500 text-white">Active</Badge>
+                  <Badge className={cn({
+                      'bg-green-500 text-white': seller.status === 'active',
+                      'bg-gray-500 text-white': seller.status === 'inactive',
+                    })}>
+                      {seller.status === 'active' ? 'Active' : 'Inactive'}
+                    </Badge>
                   </TableCell>
                   <TableCell>32</TableCell>
                   <TableCell className="text-right">
@@ -209,7 +233,12 @@ export default function AdminDashboard() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => openEditDialog(seller)}>Edit Seller</DropdownMenuItem>
                         <DropdownMenuItem>View Dashboard</DropdownMenuItem>
-                        <DropdownMenuItem className="text-red-600">Deactivate</DropdownMenuItem>
+                        <DropdownMenuItem 
+                            onClick={() => toggleSellerStatus(seller.id)}
+                            className={cn({'text-red-600': seller.status === 'active'})}
+                        >
+                          {seller.status === 'active' ? 'Deactivate' : 'Activate'}
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
