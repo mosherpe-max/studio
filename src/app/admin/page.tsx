@@ -1,8 +1,14 @@
+"use client";
+
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
-import { sellers } from '@/lib/placeholder-data';
+import { sellers as initialSellers, Seller } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,15 +16,132 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { useToast } from '@/hooks/use-toast';
+
+const sellerSchema = z.object({
+  name: z.string().min(2, { message: "Course name must be at least 2 characters." }),
+  lat: z.coerce.number(),
+  lng: z.coerce.number(),
+});
 
 export default function AdminDashboard() {
+  const { toast } = useToast();
+  const [sellers, setSellers] = useState<Seller[]>(initialSellers);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+  const form = useForm<z.infer<typeof sellerSchema>>({
+    resolver: zodResolver(sellerSchema),
+    defaultValues: {
+      name: "",
+      lat: 0,
+      lng: 0,
+    },
+  });
+
+  function onSubmit(values: z.infer<typeof sellerSchema>) {
+    const newSeller: Seller = {
+      id: `seller-${Date.now()}`,
+      name: values.name,
+      location: {
+        lat: values.lat,
+        lng: values.lng,
+      },
+    };
+    setSellers(prevSellers => [newSeller, ...prevSellers]);
+    toast({
+        title: "Seller Created",
+        description: `${newSeller.name} has been added.`,
+    });
+    
+    form.reset();
+    setIsDialogOpen(false);
+  }
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold font-headline">Admin Dashboard</h1>
-        <Button>
-          <PlusCircle className="mr-2 h-4 w-4" /> Create Seller
-        </Button>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <PlusCircle className="mr-2 h-4 w-4" /> Create Seller
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Create New Seller</DialogTitle>
+              <DialogDescription>
+                Fill out the details for the new course seller. Click save when you're done.
+              </DialogDescription>
+            </DialogHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4 py-4">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Course Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Pine Valley Golf Club" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                    control={form.control}
+                    name="lat"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Latitude</FormLabel>
+                        <FormControl>
+                            <Input type="number" step="any" placeholder="39.90" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                    />
+                    <FormField
+                    control={form.control}
+                    name="lng"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Longitude</FormLabel>
+                        <FormControl>
+                            <Input type="number" step="any" placeholder="-74.92" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                    />
+                </div>
+                <DialogFooter>
+                  <Button type="submit">Save Seller</Button>
+                </DialogFooter>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <Card className="shadow-lg">
