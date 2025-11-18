@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { notFound, useParams } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { getOrderById, Order, getSellerById, getMenuBySellerId } from '@/lib/placeholder-data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { OrderStatusBar } from '@/components/order-status-bar';
@@ -89,7 +89,7 @@ export default function TrackOrderPage() {
                             </CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <div className="h-96 w-full rounded-lg overflow-hidden">
+                            <div className="h-[480px] w-full rounded-lg overflow-hidden">
                                 <MapView center={mapCenter} markers={markers} />
                             </div>
                         </CardContent>

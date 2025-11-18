@@ -38,7 +38,7 @@ export default function DriverDashboard() {
                             <CardDescription>Live map of your location and pending orders.</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <div className="h-[600px] w-full rounded-lg overflow-hidden">
+                            <div className="h-[640px] w-full rounded-lg overflow-hidden">
                                 <MapView center={mapCenter} markers={allMarkers} zoom={14} />
                             </div>
                         </CardContent>
