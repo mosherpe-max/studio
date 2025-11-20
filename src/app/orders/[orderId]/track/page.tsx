@@ -90,7 +90,7 @@ export default function TrackOrderPage() {
                         </CardHeader>
                         <CardContent>
                             <div className="h-[480px] w-full rounded-lg overflow-hidden">
-                                <MapView center={mapCenter} markers={markers} zoom={14} />
+                                <MapView center={mapCenter} markers={markers} zoom={15} />
                             </div>
                         </CardContent>
                     </Card>
