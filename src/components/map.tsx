@@ -36,7 +36,6 @@ export function MapView(props: MapViewProps) {
     <APIProvider apiKey={apiKey}>
       <Map
         mapId={mapId}
-        mapTypeId="satellite"
         gestureHandling={'greedy'}
         disableDefaultUI={true}
         className="rounded-lg w-full h-full"
