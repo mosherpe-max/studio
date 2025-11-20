@@ -1,9 +1,8 @@
 "use client";
 
-import { APIProvider, Map, AdvancedMarker, useMap } from '@vis.gl/react-google-maps';
+import { APIProvider, Map, AdvancedMarker } from '@vis.gl/react-google-maps';
 import { User, Truck } from 'lucide-react';
 import { Skeleton } from './ui/skeleton';
-import { useEffect } from 'react';
 
 interface MarkerData {
   lat: number;
@@ -15,32 +14,6 @@ interface MapViewProps {
   center: { lat: number; lng: number };
   zoom?: number;
   markers: MarkerData[];
-}
-
-function InnerMap({ center, zoom = 15, markers }: MapViewProps) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (map) {
-      map.setCenter(center);
-      map.setZoom(zoom);
-    }
-  }, [map, center, zoom]);
-
-  return (
-    <>
-      {markers.map((marker, index) => (
-        <AdvancedMarker key={index} position={marker}>
-          <div className="p-2 rounded-full shadow-lg" style={{
-              background: marker.type === 'driver' ? 'hsl(var(--primary))' : 'hsl(var(--accent))',
-              color: marker.type === 'driver' ? 'hsl(var(--primary-foreground))' : 'hsl(var(--accent-foreground))'
-          }}>
-            {marker.type === 'driver' ? <Truck className="w-5 h-5" /> : <User className="w-5 h-5" />}
-          </div>
-        </AdvancedMarker>
-      ))}
-    </>
-  );
 }
 
 export function MapView(props: MapViewProps) {
@@ -63,13 +36,23 @@ export function MapView(props: MapViewProps) {
     <APIProvider apiKey={apiKey}>
       <Map
         mapId={mapId}
+        mapTypeId="satellite"
         gestureHandling={'greedy'}
         disableDefaultUI={true}
         className="rounded-lg w-full h-full"
         defaultCenter={props.center}
         defaultZoom={props.zoom}
       >
-        <InnerMap {...props} />
+        {props.markers.map((marker, index) => (
+          <AdvancedMarker key={index} position={marker}>
+            <div className="p-2 rounded-full shadow-lg" style={{
+                background: marker.type === 'driver' ? 'hsl(var(--primary))' : 'hsl(var(--accent))',
+                color: marker.type === 'driver' ? 'hsl(var(--primary-foreground))' : 'hsl(var(--accent-foreground))'
+            }}>
+              {marker.type === 'driver' ? <Truck className="w-5 h-5" /> : <User className="w-5 h-5" />}
+            </div>
+          </AdvancedMarker>
+        ))}
       </Map>
     </APIProvider>
   );
