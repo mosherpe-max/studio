@@ -1,8 +1,9 @@
 "use client";
 
-import { Map, AdvancedMarker, useApiIsLoaded } from '@vis.gl/react-google-maps';
+import { APIProvider, Map, AdvancedMarker, useMap } from '@vis.gl/react-google-maps';
 import { User, Truck } from 'lucide-react';
 import { Skeleton } from './ui/skeleton';
+import { useEffect } from 'react';
 
 interface MarkerData {
   lat: number;
@@ -16,36 +17,18 @@ interface MapViewProps {
   markers: MarkerData[];
 }
 
-export function MapView({ center, zoom = 15, markers }: MapViewProps) {
-  const isApiLoaded = useApiIsLoaded();
-  const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_ID;
+function InnerMap({ center, zoom = 15, markers }: MapViewProps) {
+  const map = useMap();
 
-  if (!isApiLoaded) {
-    return <Skeleton className="w-full h-full" />;
-  }
-  
-  if (!mapId) {
-    return (
-      <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4">
-        <p className="font-semibold">Map Not Configured</p>
-        <p className="text-sm text-muted-foreground">
-          Google Maps ID is missing from your environment variables.
-        </p>
-        <Skeleton className="w-full h-full absolute inset-0" />
-      </div>
-    );
-  }
-
+  useEffect(() => {
+    if (map) {
+      map.setCenter(center);
+      map.setZoom(zoom);
+    }
+  }, [map, center, zoom]);
 
   return (
-    <Map
-      center={center}
-      zoom={zoom}
-      mapId={mapId}
-      gestureHandling={'greedy'}
-      disableDefaultUI={true}
-      className="rounded-lg"
-    >
+    <>
       {markers.map((marker, index) => (
         <AdvancedMarker key={index} position={marker}>
           <div className="p-2 rounded-full shadow-lg" style={{
@@ -56,6 +39,38 @@ export function MapView({ center, zoom = 15, markers }: MapViewProps) {
           </div>
         </AdvancedMarker>
       ))}
-    </Map>
+    </>
+  );
+}
+
+export function MapView(props: MapViewProps) {
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_ID;
+
+  if (!apiKey || !mapId) {
+    return (
+      <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4 relative">
+        <p className="font-semibold z-10">Map Not Configured</p>
+        <p className="text-sm text-muted-foreground z-10">
+          The Google Maps API Key or Map ID is missing.
+        </p>
+        <Skeleton className="w-full h-full absolute inset-0" />
+      </div>
+    );
+  }
+
+  return (
+    <APIProvider apiKey={apiKey}>
+      <Map
+        mapId={mapId}
+        gestureHandling={'greedy'}
+        disableDefaultUI={true}
+        className="rounded-lg w-full h-full"
+        defaultCenter={props.center}
+        defaultZoom={props.zoom}
+      >
+        <InnerMap {...props} />
+      </Map>
+    </APIProvider>
   );
 }
