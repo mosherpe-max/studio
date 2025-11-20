@@ -1,6 +1,6 @@
 "use client";
 
-import { APIProvider, Map, AdvancedMarker } from '@vis.gl/react-google-maps';
+import { Map, AdvancedMarker } from '@vis.gl/react-google-maps';
 import { User, Truck } from 'lucide-react';
 import { Skeleton } from './ui/skeleton';
 
@@ -33,7 +33,6 @@ export function MapView({ center, zoom = 15, markers }: MapViewProps) {
   }
 
   return (
-    <APIProvider apiKey={apiKey}>
       <Map
         center={center}
         zoom={zoom}
@@ -53,6 +52,5 @@ export function MapView({ center, zoom = 15, markers }: MapViewProps) {
           </AdvancedMarker>
         ))}
       </Map>
-    </APIProvider>
   );
 }
