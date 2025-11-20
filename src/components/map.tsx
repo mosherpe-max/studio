@@ -1,9 +1,9 @@
 "use client";
 
-import { APIProvider, Map, AdvancedMarker, MapCameraChangedEvent } from '@vis.gl/react-google-maps';
+import { APIProvider, Map, AdvancedMarker, useMap } from '@vis.gl/react-google-maps';
 import { User, Truck } from 'lucide-react';
 import { Skeleton } from './ui/skeleton';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface MarkerData {
   lat: number;
@@ -21,8 +21,6 @@ export function MapView(props: MapViewProps) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
   const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_ID;
 
-  const [center, setCenter] = useState(props.center);
-
   if (!apiKey || !mapId) {
     return (
       <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4 relative">
@@ -37,29 +35,28 @@ export function MapView(props: MapViewProps) {
 
   return (
     <APIProvider apiKey={apiKey}>
-      <Map
-        mapId={mapId}
-        mapTypeId="hybrid"
-        gestureHandling={'greedy'}
-        disableDefaultUI={true}
-        className="rounded-lg w-full h-full"
-        center={center}
-        zoom={props.zoom}
-        onCameraChanged={(ev: MapCameraChangedEvent) => {
-            setCenter(ev.detail.center);
-        }}
-      >
-        {props.markers.map((marker, index) => (
-          <AdvancedMarker key={index} position={marker}>
-            <div className="p-2 rounded-full shadow-lg" style={{
-                background: marker.type === 'driver' ? 'hsl(var(--primary))' : 'hsl(var(--accent))',
-                color: marker.type === 'driver' ? 'hsl(var(--primary-foreground))' : 'hsl(var(--accent-foreground))'
-            }}>
-              {marker.type === 'driver' ? <Truck className="w-5 h-5" /> : <User className="w-5 h-5" />}
-            </div>
-          </AdvancedMarker>
-        ))}
-      </Map>
+        <Map
+            mapId={mapId}
+            mapTypeId="hybrid"
+            gestureHandling={'greedy'}
+            disableDefaultUI={true}
+            className="rounded-lg w-full h-full"
+            defaultCenter={props.center}
+            defaultZoom={props.zoom}
+            center={props.center}
+            zoom={props.zoom}
+        >
+            {props.markers.map((marker, index) => (
+            <AdvancedMarker key={index} position={marker}>
+                <div className="p-2 rounded-full shadow-lg" style={{
+                    background: marker.type === 'driver' ? 'hsl(var(--primary))' : 'hsl(var(--accent))',
+                    color: marker.type === 'driver' ? 'hsl(var(--primary-foreground))' : 'hsl(var(--accent-foreground))'
+                }}>
+                {marker.type === 'driver' ? <Truck className="w-5 h-5" /> : <User className="w-5 h-5" />}
+                </div>
+            </AdvancedMarker>
+            ))}
+        </Map>
     </APIProvider>
   );
 }
