@@ -1,6 +1,6 @@
 "use client";
 
-import { Map, AdvancedMarker } from '@vis.gl/react-google-maps';
+import { Map, AdvancedMarker, useApiIsLoaded } from '@vis.gl/react-google-maps';
 import { User, Truck } from 'lucide-react';
 import { Skeleton } from './ui/skeleton';
 
@@ -17,20 +17,25 @@ interface MapViewProps {
 }
 
 export function MapView({ center, zoom = 15, markers }: MapViewProps) {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const isApiLoaded = useApiIsLoaded();
   const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_ID;
 
-  if (!apiKey || !mapId) {
+  if (!isApiLoaded) {
+    return <Skeleton className="w-full h-full" />;
+  }
+  
+  if (!mapId) {
     return (
       <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4">
         <p className="font-semibold">Map Not Configured</p>
         <p className="text-sm text-muted-foreground">
-          Please provide Google Maps API Key and Map ID in your environment variables to enable map features.
+          Google Maps ID is missing from your environment variables.
         </p>
-        <Skeleton className="w-full h-full absolute" />
+        <Skeleton className="w-full h-full absolute inset-0" />
       </div>
     );
   }
+
 
   return (
     <Map

@@ -8,13 +8,13 @@ export function MapProvider({ children }: { children: React.ReactNode }) {
 
   if (!apiKey) {
     return (
-      <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4">
-        <p className="font-semibold">Map Not Configured</p>
-        <p className="text-sm text-muted-foreground">
-          Google Maps API Key is missing.
+      <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4 relative">
+        <p className="font-semibold z-10">Map Not Configured</p>
+        <p className="text-sm text-muted-foreground z-10">
+          The Google Maps API Key is missing from your environment variables.
         </p>
-        <Skeleton className="w-full h-full absolute" />
-        {children}
+        <Skeleton className="w-full h-full absolute inset-0" />
+        <div className="hidden">{children}</div>
       </div>
     );
   }
