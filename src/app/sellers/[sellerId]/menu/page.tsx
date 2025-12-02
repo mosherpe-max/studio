@@ -39,8 +39,15 @@ function MenuPage() {
   const availableCategories = Array.from(new Set(menu.map(item => item.category)));
   const sortedCategories = CATEGORY_ORDER.filter(category => availableCategories.includes(category));
 
+  const getDefaultCategory = () => {
+    if (availableCategories.includes('beer')) {
+      return 'beer';
+    }
+    return sortedCategories[0];
+  }
+
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState(sortedCategories[0]);
+  const [selectedCategory, setSelectedCategory] = useState(getDefaultCategory());
 
   if (!seller) {
     notFound();
