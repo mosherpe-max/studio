@@ -45,8 +45,6 @@ export function MapView(props: MapViewProps) {
             className="rounded-lg w-full h-full"
             defaultCenter={props.center}
             defaultZoom={props.zoom}
-            center={props.center}
-            zoom={props.zoom}
         >
             {props.markers.map((marker, index) => (
             <AdvancedMarker key={index} position={marker}>
