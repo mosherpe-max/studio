@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { QuantitySelector } from '@/components/quantity-selector';
 import { useState } from 'react';
+import { cn } from '@/lib/utils';
 
 // Note: This is a simplified client component to manage cart state.
 // In a real app, this would be handled by a global state manager (e.g., Context, Zustand, Redux).
@@ -33,6 +34,7 @@ function MenuPage() {
   const seller = getSellerById(sellerId);
   const menu = getMenuBySellerId(sellerId);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState('all');
 
   if (!seller) {
     notFound();
@@ -58,14 +60,34 @@ function MenuPage() {
   const cartTotal = cart.reduce((total, cartItem) => total + cartItem.item.price * cartItem.quantity, 0);
   const totalItems = cart.reduce((total, cartItem) => total + cartItem.quantity, 0);
 
+  const categories = ['all', ...Array.from(new Set(menu.map(item => item.category)))];
+
+  const filteredMenu = selectedCategory === 'all'
+    ? menu
+    : menu.filter(item => item.category === selectedCategory);
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2">
             <h1 className="text-3xl font-bold font-headline mb-2">{seller.name}</h1>
             <p className="text-muted-foreground mb-6">Order snacks and drinks, delivered right to your spot on the course.</p>
+            
+            <div className="flex flex-wrap gap-2 mb-6">
+                {categories.map(category => (
+                    <Button
+                        key={category}
+                        variant={selectedCategory === category ? 'default' : 'outline'}
+                        onClick={() => setSelectedCategory(category)}
+                        className="capitalize"
+                    >
+                        {category.replace('-', ' ')}
+                    </Button>
+                ))}
+            </div>
+
             <div className="grid gap-6">
-                {menu.map(item => (
+                {filteredMenu.map(item => (
                 <Card key={item.id} className="flex flex-col sm:flex-row items-start overflow-hidden shadow-sm">
                     <div className="p-4 flex flex-col justify-between flex-grow w-full">
                         <div>
