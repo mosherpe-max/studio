@@ -28,6 +28,8 @@ interface CartItem {
     quantity: number;
 }
 
+const CATEGORY_ORDER: MenuItem['category'][] = ['beer', 'cocktails', 'soft-drinks', 'snacks'];
+
 function MenuPage() {
   const params = useParams();
   const sellerId = parseInt(params.sellerId as string, 10);
@@ -60,7 +62,9 @@ function MenuPage() {
   const cartTotal = cart.reduce((total, cartItem) => total + cartItem.item.price * cartItem.quantity, 0);
   const totalItems = cart.reduce((total, cartItem) => total + cartItem.quantity, 0);
 
-  const categories = ['all', ...Array.from(new Set(menu.map(item => item.category)))];
+  const availableCategories = Array.from(new Set(menu.map(item => item.category)));
+  const sortedCategories = CATEGORY_ORDER.filter(category => availableCategories.includes(category));
+  const categories = ['all', ...sortedCategories];
 
   const filteredMenu = selectedCategory === 'all'
     ? menu
