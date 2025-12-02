@@ -204,6 +204,7 @@ export default function AdminDashboard() {
             <TableHeader>
               <TableRow>
                 <TableHead>Course Name</TableHead>
+                <TableHead>Seller ID</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Orders (24h)</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -213,6 +214,9 @@ export default function AdminDashboard() {
               {sellers.map(seller => (
                 <TableRow key={seller.id}>
                   <TableCell className="font-medium">{seller.name}</TableCell>
+                  <TableCell>
+                    <code className="text-xs">{seller.id}</code>
+                  </TableCell>
                   <TableCell>
                   <Badge className={cn({
                       'bg-green-500 text-white': seller.status === 'active',
