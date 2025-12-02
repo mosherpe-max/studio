@@ -1,9 +1,8 @@
 "use client";
 
-import { APIProvider, Map, AdvancedMarker, useMap } from '@vis.gl/react-google-maps';
+import { APIProvider, Map, AdvancedMarker } from '@vis.gl/react-google-maps';
 import { User, Truck } from 'lucide-react';
 import { Skeleton } from './ui/skeleton';
-import { useEffect, useState } from 'react';
 
 interface MarkerData {
   lat: number;
@@ -26,7 +25,7 @@ export function MapView(props: MapViewProps) {
       <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4 relative">
         <p className="font-semibold z-10">Map Not Configured</p>
         <p className="text-sm text-muted-foreground z-10">
-          The Google Maps API Key or Map ID is missing.
+          The Google Maps API Key or Map ID is missing. Please check your environment variables.
         </p>
         <Skeleton className="w-full h-full absolute inset-0" />
       </div>
@@ -39,7 +38,10 @@ export function MapView(props: MapViewProps) {
             mapId={mapId}
             mapTypeId="hybrid"
             gestureHandling={'greedy'}
-            disableDefaultUI={true}
+            zoomControl={true}
+            mapTypeControl={false}
+            streetViewControl={false}
+            fullscreenControl={false}
             className="rounded-lg w-full h-full"
             defaultCenter={props.center}
             defaultZoom={props.zoom}
