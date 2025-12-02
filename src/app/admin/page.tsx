@@ -206,7 +206,7 @@ export default function AdminDashboard() {
                 <TableHead>Course Name</TableHead>
                 <TableHead>Seller ID</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Orders (24h)</TableHead>
+                <TableHead>Orders (Current Month)</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -225,7 +225,7 @@ export default function AdminDashboard() {
                       {seller.status === 'active' ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
-                  <TableCell>32</TableCell>
+                  <TableCell>482</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
