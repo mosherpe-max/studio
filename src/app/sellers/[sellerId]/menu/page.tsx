@@ -29,7 +29,7 @@ interface CartItem {
 
 function MenuPage() {
   const params = useParams();
-  const sellerId = params.sellerId as string;
+  const sellerId = parseInt(params.sellerId as string, 10);
   const seller = getSellerById(sellerId);
   const menu = getMenuBySellerId(sellerId);
   const [cart, setCart] = useState<CartItem[]>([]);

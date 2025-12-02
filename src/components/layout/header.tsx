@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 const navLinks = [
   { href: "/#features", label: "Features" },
   { href: "/#pricing", label: "Pricing" },
-  { href: "/sellers/pebble-beach/menu", label: "Demo Menu" },
+  { href: "/sellers/1/menu", label: "Demo Menu" },
 ];
 
 const adminLinks = [
@@ -92,7 +92,7 @@ export function Header() {
                 </Button>
             ))}
             <Button asChild style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-foreground)' }}>
-                <Link href="/sellers/pebble-beach/menu">Get Started</Link>
+                <Link href="/sellers/1/menu">Get Started</Link>
             </Button>
           </nav>
         </div>

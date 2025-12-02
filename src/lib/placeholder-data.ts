@@ -9,7 +9,7 @@ export interface MenuItem {
 }
 
 export interface Seller {
-  id: string;
+  id: number;
   name: string;
   location: { lat: number; lng: number };
   status: 'active' | 'inactive';
@@ -17,7 +17,7 @@ export interface Seller {
 
 export interface Order {
     id: string;
-    sellerId: string;
+    sellerId: number;
     buyerLocation: { lat: number; lng: number };
     status: 'Placed' | 'In Progress' | 'Out for Delivery' | 'Delivered';
     items: {
@@ -31,28 +31,28 @@ export interface Order {
 
 export const sellers: Seller[] = [
   {
-    id: 'pebble-beach',
+    id: 1,
     name: 'Pebble Beach Golf Links',
     location: { lat: 36.5683, lng: -121.9496 },
     status: 'active',
   },
   {
-    id: 'augusta-national',
+    id: 2,
     name: 'Augusta National Golf Club',
     location: { lat: 33.5023, lng: -82.0225 },
     status: 'active',
   },
 ];
 
-export const menus: Record<string, MenuItem[]> = {
-  'pebble-beach': [
+export const menus: Record<number, MenuItem[]> = {
+  1: [
     { id: 'pb-item-1', name: 'Craft IPA', description: 'A refreshing local India Pale Ale.', price: 8.50, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
     { id: 'pb-item-2', name: 'Classic Hot Dog', description: 'All-beef frank served with your choice of toppings.', price: 6.00, category: 'snacks', image: 'https://picsum.photos/seed/hotdog1/200/200' },
     { id: 'pb-item-3', name: 'Gatorade', description: 'Cool Blue or Fruit Punch.', price: 4.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink1/200/200' },
     { id: 'pb-item-4', name: 'Pretzel Twists', description: 'Salty, crunchy, and satisfying.', price: 3.00, category: 'snacks', image: 'https://picsum.photos/seed/snack1/200/200' },
     { id: 'pb-item-5', name: 'Domestic Lager', description: 'A light, crisp, and easy-drinking beer.', price: 7.00, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
   ],
-  'augusta-national': [
+  2: [
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
@@ -63,7 +63,7 @@ export const menus: Record<string, MenuItem[]> = {
 export const orders: Order[] = [
   {
     id: 'order-123',
-    sellerId: 'pebble-beach',
+    sellerId: 1,
     buyerLocation: { lat: 36.571, lng: -121.952 },
     status: 'In Progress',
     items: [
@@ -76,7 +76,7 @@ export const orders: Order[] = [
   },
   {
     id: 'order-456',
-    sellerId: 'pebble-beach',
+    sellerId: 1,
     buyerLocation: { lat: 36.578, lng: -121.948 },
     status: 'Placed',
     items: [
@@ -88,7 +88,7 @@ export const orders: Order[] = [
   }
 ];
 
-export const getMenuBySellerId = (sellerId: string): MenuItem[] => {
+export const getMenuBySellerId = (sellerId: number): MenuItem[] => {
   return menus[sellerId] || [];
 }
 
@@ -96,6 +96,6 @@ export const getOrderById = (orderId: string): Order | undefined => {
   return orders.find(o => o.id === orderId);
 }
 
-export const getSellerById = (sellerId: string): Seller | undefined => {
+export const getSellerById = (sellerId: number): Seller | undefined => {
   return sellers.find(s => s.id === sellerId);
 }

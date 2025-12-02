@@ -71,7 +71,7 @@ type MenuItemWithStatus = MenuItem & { status: 'Available' | 'Unavailable' };
 export default function SellerAdminDashboard() {
   const { toast } = useToast();
   const [menu, setMenu] = useState<MenuItemWithStatus[]>(() => 
-    getMenuBySellerId('pebble-beach').map(item => ({...item, status: 'Available'}))
+    getMenuBySellerId(1).map(item => ({...item, status: 'Available'}))
   );
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItemWithStatus | null>(null);

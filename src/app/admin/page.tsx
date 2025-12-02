@@ -88,7 +88,7 @@ export default function AdminDashboard() {
       });
     } else {
       const newSeller: Seller = {
-        id: `seller-${Date.now()}`,
+        id: Math.floor(Date.now() / 1000), // simple numeric id
         name: values.name,
         location: {
           lat: values.lat,
@@ -108,7 +108,7 @@ export default function AdminDashboard() {
     setEditingSeller(null);
   }
 
-  function toggleSellerStatus(sellerId: string) {
+  function toggleSellerStatus(sellerId: number) {
     setSellers(prevSellers => {
         const updatedSellers = prevSellers.map(seller => {
             if (seller.id === sellerId) {
