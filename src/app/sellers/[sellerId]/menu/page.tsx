@@ -35,8 +35,12 @@ function MenuPage() {
   const sellerId = parseInt(params.sellerId as string, 10);
   const seller = getSellerById(sellerId);
   const menu = getMenuBySellerId(sellerId);
+  
+  const availableCategories = Array.from(new Set(menu.map(item => item.category)));
+  const sortedCategories = CATEGORY_ORDER.filter(category => availableCategories.includes(category));
+
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState(sortedCategories[0]);
 
   if (!seller) {
     notFound();
@@ -62,13 +66,7 @@ function MenuPage() {
   const cartTotal = cart.reduce((total, cartItem) => total + cartItem.item.price * cartItem.quantity, 0);
   const totalItems = cart.reduce((total, cartItem) => total + cartItem.quantity, 0);
 
-  const availableCategories = Array.from(new Set(menu.map(item => item.category)));
-  const sortedCategories = CATEGORY_ORDER.filter(category => availableCategories.includes(category));
-  const categories = ['all', ...sortedCategories];
-
-  const filteredMenu = selectedCategory === 'all'
-    ? menu
-    : menu.filter(item => item.category === selectedCategory);
+  const filteredMenu = menu.filter(item => item.category === selectedCategory);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -78,7 +76,7 @@ function MenuPage() {
             <p className="text-muted-foreground mb-6">Order snacks and drinks, delivered right to your spot on the course.</p>
             
             <div className="flex flex-wrap gap-2 mb-6">
-                {categories.map(category => (
+                {sortedCategories.map(category => (
                     <Button
                         key={category}
                         variant={selectedCategory === category ? 'default' : 'outline'}
