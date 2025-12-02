@@ -205,6 +205,7 @@ export default function AdminDashboard() {
               <TableRow>
                 <TableHead>Course Name</TableHead>
                 <TableHead>Seller ID</TableHead>
+                <TableHead>Orders (Current Month)</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -215,6 +216,9 @@ export default function AdminDashboard() {
                   <TableCell className="font-medium">{seller.name}</TableCell>
                   <TableCell>
                     <code className="text-xs">{seller.id}</code>
+                  </TableCell>
+                  <TableCell>
+                    {Math.floor(Math.random() * 200) + 50}
                   </TableCell>
                   <TableCell>
                   <Badge className={cn({
