@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
-import { sellers as initialSellers, Seller } from '@/lib/placeholder-data';
+import { sellers as initialSellers, Seller, users as initialUsers, User, getSellerById } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,9 +59,12 @@ const userSchema = z.object({
     lastName: z.string().min(2, { message: "Last name is required." }),
 });
 
+type UserWithCourse = User & { courseName: string };
+
 export default function AdminDashboard() {
   const { toast } = useToast();
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
+  const [users, setUsers] = useState<User[]>(initialUsers);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
 
@@ -136,6 +139,20 @@ export default function AdminDashboard() {
   }
 
   function onUserSubmit(values: z.infer<typeof userSchema>) {
+    const selectedSeller = sellers.find(s => s.name === values.course);
+    if (!selectedSeller) return;
+
+    const newUser: User = {
+        id: values.userId,
+        courseId: selectedSeller.id,
+        role: values.role as 'Driver' | 'Seller',
+        firstName: values.firstName,
+        lastName: values.lastName,
+        status: 'active',
+    };
+
+    setUsers(prevUsers => [newUser, ...prevUsers]);
+
     toast({
         title: "User Created",
         description: `${values.firstName} ${values.lastName} has been added as a ${values.role}.`,
@@ -159,6 +176,31 @@ export default function AdminDashboard() {
         return updatedSellers;
     });
   }
+
+  function toggleUserStatus(userId: string) {
+    setUsers(prevUsers => {
+        const updatedUsers = prevUsers.map(user => {
+            if (user.id === userId) {
+                const newStatus = user.status === 'active' ? 'inactive' : 'active';
+                 toast({
+                    title: `User ${newStatus === 'active' ? 'Activated' : 'Deactivated'}`,
+                    description: `${user.firstName} ${user.lastName}'s status has been updated.`,
+                });
+                return { ...user, status: newStatus };
+            }
+            return user;
+        });
+        return updatedUsers;
+    });
+  }
+
+  const usersWithCourseNames: UserWithCourse[] = users.map(user => {
+      const seller = getSellerById(user.courseId);
+      return {
+          ...user,
+          courseName: seller?.name || 'Unknown Course',
+      };
+  });
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -296,7 +338,7 @@ export default function AdminDashboard() {
                 <CardTitle>Manage Users</CardTitle>
                 <CardDescription>Create new users and assign them to a course.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
                 <Form {...userForm}>
                     <form onSubmit={userForm.handleSubmit(onUserSubmit)} className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -347,7 +389,7 @@ export default function AdminDashboard() {
                                         <FormControl>
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select a role" />
-                                        </SelectTrigger>
+                                        </Trigger>
                                         </FormControl>
                                         <SelectContent>
                                             <SelectItem value="Driver">Driver</SelectItem>
@@ -394,9 +436,63 @@ export default function AdminDashboard() {
                         </div>
                     </form>
                 </Form>
+
+                 <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Course Name</TableHead>
+                            <TableHead>User ID</TableHead>
+                            <TableHead>Role</TableHead>
+                            <TableHead>Name</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {usersWithCourseNames.map(user => (
+                            <TableRow key={user.id}>
+                                <TableCell className="font-medium">{user.courseName}</TableCell>
+                                <TableCell>
+                                    <code className="text-xs">{user.id}</code>
+                                </TableCell>
+                                <TableCell>{user.role}</TableCell>
+                                <TableCell>{user.firstName} {user.lastName}</TableCell>
+                                <TableCell>
+                                    <Badge className={cn({
+                                        'bg-green-500 text-white': user.status === 'active',
+                                        'bg-gray-500 text-white': user.status === 'inactive',
+                                    })}>
+                                        {user.status === 'active' ? 'Active' : 'Inactive'}
+                                    </Badge>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                     <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button variant="ghost" className="h-8 w-8 p-0">
+                                            <span className="sr-only">Open menu</span>
+                                            <MoreHorizontal className="h-4 w-4" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem 
+                                                onClick={() => toggleUserStatus(user.id)}
+                                                className={cn({'text-red-600': user.status === 'active'})}
+                                            >
+                                            {user.status === 'active' ? 'Deactivate' : 'Activate'}
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+
             </CardContent>
         </Card>
       </div>
     </div>
   );
 }
+
+    

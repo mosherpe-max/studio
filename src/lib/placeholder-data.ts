@@ -36,6 +36,15 @@ export interface DailySale {
   sales: number;
 }
 
+export interface User {
+  id: string;
+  courseId: number;
+  role: 'Driver' | 'Seller';
+  firstName: string;
+  lastName: string;
+  status: 'active' | 'inactive';
+}
+
 export const sellers: Seller[] = [
   {
     id: 1,
@@ -102,6 +111,12 @@ export const dailySales: DailySale[] = [
     { date: '2024-07-26', userId: 'seller-admin', transactions: 18, sales: 510.00 },
     { date: '2024-07-25', userId: 'seller-admin', transactions: 10, sales: 280.25 },
     { date: '2024-07-24', userId: 'seller-admin', transactions: 20, sales: 620.00 },
+];
+
+export const users: User[] = [
+    { id: 'driver@pebble.com', courseId: 1, role: 'Driver', firstName: 'John', lastName: 'Driver', status: 'active' },
+    { id: 'seller@pebble.com', courseId: 1, role: 'Seller', firstName: 'Jane', lastName: 'Seller', status: 'active' },
+    { id: 'driver@augusta.com', courseId: 2, role: 'Driver', firstName: 'Jim', lastName: 'Driver', status: 'inactive' },
 ];
 
 export const getMenuBySellerId = (sellerId: number): MenuItem[] => {
