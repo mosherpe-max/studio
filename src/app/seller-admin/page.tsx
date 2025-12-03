@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
-import { getMenuBySellerId, MenuItem } from '@/lib/placeholder-data';
+import { getMenuBySellerId, MenuItem, dailySales, DailySale } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,6 +56,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from '@/hooks/use-toast';
+import { format } from 'date-fns';
 
 const menuItemSchema = z.object({
   id: z.string().optional(),
@@ -163,8 +164,8 @@ export default function SellerAdminDashboard() {
     : menu.filter(item => item.category === filterCategory);
   
   return (
-    <div className="container mx-auto px-4 py-8">
-        <h1 className="text-3xl font-bold font-headline mb-6">Pebble Beach Dashboard</h1>
+    <div className="container mx-auto px-4 py-8 space-y-8">
+        <h1 className="text-3xl font-bold font-headline">Pebble Beach Dashboard</h1>
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle>Menu Management</CardTitle>
@@ -330,6 +331,43 @@ export default function SellerAdminDashboard() {
                         </AlertDialog>
                       </DropdownMenuContent>
                     </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-lg">
+        <CardHeader>
+          <CardTitle>Daily Sales Report</CardTitle>
+          <CardDescription>
+            A summary of sales activity for your course.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>User ID</TableHead>
+                <TableHead>Transactions</TableHead>
+                <TableHead className="text-right">Sales</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {dailySales.map((sale) => (
+                <TableRow key={sale.date}>
+                  <TableCell className="font-medium">
+                    {format(new Date(sale.date), "PPP")}
+                  </TableCell>
+                  <TableCell>
+                    <code className="text-xs">{sale.userId}</code>
+                  </TableCell>
+                  <TableCell>{sale.transactions}</TableCell>
+                  <TableCell className="text-right">
+                    ${sale.sales.toFixed(2)}
                   </TableCell>
                 </TableRow>
               ))}

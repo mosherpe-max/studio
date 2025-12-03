@@ -29,6 +29,13 @@ export interface Order {
     createdAt: string;
 }
 
+export interface DailySale {
+  date: string;
+  userId: string;
+  transactions: number;
+  sales: number;
+}
+
 export const sellers: Seller[] = [
   {
     id: 1,
@@ -87,6 +94,14 @@ export const orders: Order[] = [
     total: 16.00,
     createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString()
   }
+];
+
+export const dailySales: DailySale[] = [
+    { date: '2024-07-28', userId: 'seller-admin', transactions: 15, sales: 450.75 },
+    { date: '2024-07-27', userId: 'seller-admin', transactions: 12, sales: 320.50 },
+    { date: '2024-07-26', userId: 'seller-admin', transactions: 18, sales: 510.00 },
+    { date: '2024-07-25', userId: 'seller-admin', transactions: 10, sales: 280.25 },
+    { date: '2024-07-24', userId: 'seller-admin', transactions: 20, sales: 620.00 },
 ];
 
 export const getMenuBySellerId = (sellerId: number): MenuItem[] => {
