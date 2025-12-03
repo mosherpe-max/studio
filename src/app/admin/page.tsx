@@ -36,11 +36,26 @@ import {
 import { Input } from "@/components/ui/input";
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+  } from "@/components/ui/select";
 
 const sellerSchema = z.object({
   name: z.string().min(2, { message: "Course name must be at least 2 characters." }),
   lat: z.coerce.number(),
   lng: z.coerce.number(),
+});
+
+const userSchema = z.object({
+    course: z.string().min(1, { message: "Please select a course." }),
+    userId: z.string().min(2, { message: "User ID is required." }),
+    role: z.string().min(1, { message: "Please select a role." }),
+    firstName: z.string().min(2, { message: "First name is required." }),
+    lastName: z.string().min(2, { message: "Last name is required." }),
 });
 
 export default function AdminDashboard() {
@@ -49,7 +64,7 @@ export default function AdminDashboard() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
 
-  const form = useForm<z.infer<typeof sellerSchema>>({
+  const sellerForm = useForm<z.infer<typeof sellerSchema>>({
     resolver: zodResolver(sellerSchema),
     defaultValues: {
       name: "",
@@ -58,9 +73,20 @@ export default function AdminDashboard() {
     },
   });
 
+  const userForm = useForm<z.infer<typeof userSchema>>({
+    resolver: zodResolver(userSchema),
+    defaultValues: {
+        course: "",
+        userId: "",
+        role: "",
+        firstName: "",
+        lastName: "",
+    }
+  });
+
   function openEditDialog(seller: Seller) {
     setEditingSeller(seller);
-    form.reset({
+    sellerForm.reset({
       name: seller.name,
       lat: seller.location.lat,
       lng: seller.location.lng,
@@ -70,7 +96,7 @@ export default function AdminDashboard() {
 
   function openNewDialog() {
     setEditingSeller(null);
-    form.reset({
+    sellerForm.reset({
       name: "",
       lat: 0,
       lng: 0,
@@ -79,7 +105,7 @@ export default function AdminDashboard() {
   }
 
 
-  function onSubmit(values: z.infer<typeof sellerSchema>) {
+  function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
     if (editingSeller) {
       setSellers(prevSellers => prevSellers.map(s => s.id === editingSeller.id ? { ...s, name: values.name, location: { lat: values.lat, lng: values.lng } } : s));
       toast({
@@ -103,9 +129,17 @@ export default function AdminDashboard() {
       });
     }
     
-    form.reset();
+    sellerForm.reset();
     setIsDialogOpen(false);
     setEditingSeller(null);
+  }
+
+  function onUserSubmit(values: z.infer<typeof userSchema>) {
+    toast({
+        title: "User Created",
+        description: `${values.firstName} ${values.lastName} has been added as a ${values.role}.`,
+    });
+    userForm.reset();
   }
 
   function toggleSellerStatus(sellerId: number) {
@@ -142,10 +176,10 @@ export default function AdminDashboard() {
                 {editingSeller ? "Update the details for this seller." : "Fill out the details for the new course seller. Click save when you're done."}
               </DialogDescription>
             </DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4 py-4">
+            <Form {...sellerForm}>
+              <form onSubmit={sellerForm.handleSubmit(onSellerSubmit)} className="grid gap-4 py-4">
                 <FormField
-                  control={form.control}
+                  control={sellerForm.control}
                   name="name"
                   render={({ field }) => (
                     <FormItem>
@@ -159,7 +193,7 @@ export default function AdminDashboard() {
                 />
                 <div className="grid grid-cols-2 gap-4">
                     <FormField
-                    control={form.control}
+                    control={sellerForm.control}
                     name="lat"
                     render={({ field }) => (
                         <FormItem>
@@ -172,7 +206,7 @@ export default function AdminDashboard() {
                     )}
                     />
                     <FormField
-                    control={form.control}
+                    control={sellerForm.control}
                     name="lng"
                     render={({ field }) => (
                         <FormItem>
@@ -194,66 +228,174 @@ export default function AdminDashboard() {
         </Dialog>
       </div>
 
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle>Manage Sellers</CardTitle>
-          <CardDescription>View, edit, or create new course sellers.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Course Name</TableHead>
-                <TableHead>Seller ID</TableHead>
-                <TableHead>Orders (Current Month)</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sellers.map(seller => (
-                <TableRow key={seller.id}>
-                  <TableCell className="font-medium">{seller.name}</TableCell>
-                  <TableCell>
-                    <code className="text-xs">{seller.id}</code>
-                  </TableCell>
-                  <TableCell>
-                    {Math.floor(Math.random() * 200) + 50}
-                  </TableCell>
-                  <TableCell>
-                  <Badge className={cn({
-                      'bg-green-500 text-white': seller.status === 'active',
-                      'bg-gray-500 text-white': seller.status === 'inactive',
-                    })}>
-                      {seller.status === 'active' ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0">
-                          <span className="sr-only">Open menu</span>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEditDialog(seller)}>Edit Seller</DropdownMenuItem>
-                        <DropdownMenuItem>View Dashboard</DropdownMenuItem>
-                        <DropdownMenuItem 
-                            onClick={() => toggleSellerStatus(seller.id)}
-                            className={cn({'text-red-600': seller.status === 'active'})}
-                        >
-                          {seller.status === 'active' ? 'Deactivate' : 'Activate'}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+      <div className="space-y-8">
+        <Card className="shadow-lg">
+            <CardHeader>
+            <CardTitle>Manage Sellers</CardTitle>
+            <CardDescription>View, edit, or create new course sellers.</CardDescription>
+            </CardHeader>
+            <CardContent>
+            <Table>
+                <TableHeader>
+                <TableRow>
+                    <TableHead>Course Name</TableHead>
+                    <TableHead>Seller ID</TableHead>
+                    <TableHead>Orders (Current Month)</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                {sellers.map(seller => (
+                    <TableRow key={seller.id}>
+                    <TableCell className="font-medium">{seller.name}</TableCell>
+                    <TableCell>
+                        <code className="text-xs">{seller.id}</code>
+                    </TableCell>
+                    <TableCell>
+                        {Math.floor(Math.random() * 200) + 50}
+                    </TableCell>
+                    <TableCell>
+                    <Badge className={cn({
+                        'bg-green-500 text-white': seller.status === 'active',
+                        'bg-gray-500 text-white': seller.status === 'inactive',
+                        })}>
+                        {seller.status === 'active' ? 'Active' : 'Inactive'}
+                        </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                        <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                            <span className="sr-only">Open menu</span>
+                            <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEditDialog(seller)}>Edit Seller</DropdownMenuItem>
+                            <DropdownMenuItem>View Dashboard</DropdownMenuItem>
+                            <DropdownMenuItem 
+                                onClick={() => toggleSellerStatus(seller.id)}
+                                className={cn({'text-red-600': seller.status === 'active'})}
+                            >
+                            {seller.status === 'active' ? 'Deactivate' : 'Activate'}
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                        </DropdownMenu>
+                    </TableCell>
+                    </TableRow>
+                ))}
+                </TableBody>
+            </Table>
+            </CardContent>
+        </Card>
+
+        <Card className="shadow-lg">
+            <CardHeader>
+                <CardTitle>Manage Users</CardTitle>
+                <CardDescription>Create new users and assign them to a course.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <Form {...userForm}>
+                    <form onSubmit={userForm.handleSubmit(onUserSubmit)} className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                             <FormField
+                                control={userForm.control}
+                                name="course"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel>Course Name</FormLabel>
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <FormControl>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select a course" />
+                                        </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {sellers.map(seller => (
+                                                <SelectItem key={seller.id} value={seller.name}>
+                                                    {seller.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={userForm.control}
+                                name="userId"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>User ID</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="e.g. driver@pebble.com" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={userForm.control}
+                                name="role"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel>Role</FormLabel>
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <FormControl>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select a role" />
+                                        </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="Driver">Driver</SelectItem>
+                                            <SelectItem value="Seller">Seller</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <FormField
+                                control={userForm.control}
+                                name="firstName"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>First Name</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="John" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                             <FormField
+                                control={userForm.control}
+                                name="lastName"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Last Name</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="Doe" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+                        <div className="flex justify-end">
+                            <Button type="submit">
+                                <PlusCircle className="mr-2 h-4 w-4" /> Add User
+                            </Button>
+                        </div>
+                    </form>
+                </Form>
+            </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
