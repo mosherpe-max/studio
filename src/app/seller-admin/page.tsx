@@ -160,11 +160,35 @@ export default function SellerAdminDashboard() {
   }
 
   function handleDownload(date: string) {
+    const saleData = dailySales.find(sale => sale.date === date);
+    if (!saleData) {
+        toast({
+            title: "Error",
+            description: "Could not find sales data for that date.",
+            variant: "destructive",
+        });
+        return;
+    }
+
+    const csvContent = [
+        "Date,UserID,Transactions,Sales", // Header row
+        `${saleData.date},${saleData.userId},${saleData.transactions},${saleData.sales.toFixed(2)}` // Data row
+    ].join("\n");
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `sales-report-${date}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
     toast({
-        title: "Preparing Download",
-        description: `Your sales report for ${format(parseISO(date), "PPP")} is being generated.`,
+        title: "Download Started",
+        description: `Your sales report for ${format(parseISO(date), "PPP")} is downloading.`,
     });
-    // In a real application, you would trigger a file download here.
   }
 
   const filteredMenu = filterCategory === 'all' 
@@ -392,5 +416,7 @@ export default function SellerAdminDashboard() {
       </Card>
     </div>
   );
+
+    
 
     
