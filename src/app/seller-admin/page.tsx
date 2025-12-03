@@ -164,109 +164,109 @@ export default function SellerAdminDashboard() {
   
   return (
     <div className="container mx-auto px-4 py-8">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold font-headline">Pebble Beach Dashboard</h1>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogTrigger asChild>
-            <Button onClick={openNewDialog}>
-              <PlusCircle className="mr-2 h-4 w-4" /> Add Menu Item
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
-            <DialogHeader>
-              <DialogTitle>{editingItem ? 'Edit Menu Item' : 'Add New Menu Item'}</DialogTitle>
-              <DialogDescription>
-                {editingItem ? 'Update the details for this menu item.' : "Fill out the details for the new menu item. Click save when you're done."}
-              </DialogDescription>
-            </DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4 py-4">
-                <FormField
-                  control={form.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Name</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g. Craft IPA" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="description"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Description</FormLabel>
-                      <FormControl>
-                        <Textarea placeholder="A refreshing local India Pale Ale." {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                 <FormField
-                  control={form.control}
-                  name="price"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Price</FormLabel>
-                      <FormControl>
-                        <Input type="number" step="0.01" placeholder="8.50" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                 <FormField
-                  control={form.control}
-                  name="category"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Category</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select a category" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="beer">Beer</SelectItem>
-                          <SelectItem value="cocktails">Cocktails</SelectItem>
-                          <SelectItem value="soft-drinks">Soft Drinks</SelectItem>
-                          <SelectItem value="snacks">Snacks</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <DialogFooter>
-                  <Button type="submit">Save Item</Button>
-                </DialogFooter>
-              </form>
-            </Form>
-          </DialogContent>
-        </Dialog>
-      </div>
-
+        <h1 className="text-3xl font-bold font-headline mb-6">Pebble Beach Dashboard</h1>
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle>Menu Management</CardTitle>
           <CardDescription>Add, edit, or remove items from your course's menu.</CardDescription>
-            <div className="flex flex-wrap gap-2 pt-4">
-                {categories.map(category => (
-                    <Button
-                        key={category}
-                        variant={filterCategory === category ? 'default' : 'outline'}
-                        onClick={() => setFilterCategory(category)}
-                        className="capitalize"
-                    >
-                        {category.replace('-', ' ')}
-                    </Button>
-                ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+                <div className="flex flex-wrap gap-2">
+                    {categories.map(category => (
+                        <Button
+                            key={category}
+                            variant={filterCategory === category ? 'default' : 'outline'}
+                            onClick={() => setFilterCategory(category)}
+                            className="capitalize"
+                        >
+                            {category.replace('-', ' ')}
+                        </Button>
+                    ))}
+                </div>
+
+                 <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                    <DialogTrigger asChild>
+                        <Button onClick={openNewDialog}>
+                        <PlusCircle className="mr-2 h-4 w-4" /> Add Menu Item
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px]">
+                        <DialogHeader>
+                        <DialogTitle>{editingItem ? 'Edit Menu Item' : 'Add New Menu Item'}</DialogTitle>
+                        <DialogDescription>
+                            {editingItem ? 'Update the details for this menu item.' : "Fill out the details for the new menu item. Click save when you're done."}
+                        </DialogDescription>
+                        </DialogHeader>
+                        <Form {...form}>
+                        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4 py-4">
+                            <FormField
+                            control={form.control}
+                            name="name"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Name</FormLabel>
+                                <FormControl>
+                                    <Input placeholder="e.g. Craft IPA" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                            <FormField
+                            control={form.control}
+                            name="description"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Description</FormLabel>
+                                <FormControl>
+                                    <Textarea placeholder="A refreshing local India Pale Ale." {...field} />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                            <FormField
+                            control={form.control}
+                            name="price"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Price</FormLabel>
+                                <FormControl>
+                                    <Input type="number" step="0.01" placeholder="8.50" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                            <FormField
+                            control={form.control}
+                            name="category"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Category</FormLabel>
+                                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                    <FormControl>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Select a category" />
+                                    </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                    <SelectItem value="beer">Beer</SelectItem>
+                                    <SelectItem value="cocktails">Cocktails</SelectItem>
+                                    <SelectItem value="soft-drinks">Soft Drinks</SelectItem>
+                                    <SelectItem value="snacks">Snacks</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                            <DialogFooter>
+                            <Button type="submit">Save Item</Button>
+                            </DialogFooter>
+                        </form>
+                        </Form>
+                    </DialogContent>
+                </Dialog>
             </div>
         </CardHeader>
         <CardContent>
