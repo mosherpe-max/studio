@@ -67,6 +67,8 @@ const menuItemSchema = z.object({
 
 type MenuItemWithStatus = MenuItem & { status: 'Available' | 'Unavailable' };
 
+const categories: (MenuItem['category'] | 'all')[] = ['all', 'beer', 'cocktails', 'soft-drinks', 'snacks'];
+
 
 export default function SellerAdminDashboard() {
   const { toast } = useToast();
@@ -75,6 +77,8 @@ export default function SellerAdminDashboard() {
   );
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItemWithStatus | null>(null);
+  const [filterCategory, setFilterCategory] = useState<MenuItem['category'] | 'all'>('all');
+
 
   const form = useForm<z.infer<typeof menuItemSchema>>({
     resolver: zodResolver(menuItemSchema),
@@ -153,6 +157,10 @@ export default function SellerAdminDashboard() {
         return item;
     }));
   }
+
+  const filteredMenu = filterCategory === 'all' 
+    ? menu 
+    : menu.filter(item => item.category === filterCategory);
   
   return (
     <div className="container mx-auto px-4 py-8">
@@ -248,6 +256,18 @@ export default function SellerAdminDashboard() {
         <CardHeader>
           <CardTitle>Menu Management</CardTitle>
           <CardDescription>Add, edit, or remove items from your course's menu.</CardDescription>
+            <div className="flex flex-wrap gap-2 pt-4">
+                {categories.map(category => (
+                    <Button
+                        key={category}
+                        variant={filterCategory === category ? 'default' : 'outline'}
+                        onClick={() => setFilterCategory(category)}
+                        className="capitalize"
+                    >
+                        {category.replace('-', ' ')}
+                    </Button>
+                ))}
+            </div>
         </CardHeader>
         <CardContent>
           <Table>
@@ -261,7 +281,7 @@ export default function SellerAdminDashboard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {menu.map(item => (
+              {filteredMenu.map(item => (
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell><span className="capitalize">{item.category.replace('-', ' ')}</span></TableCell>
