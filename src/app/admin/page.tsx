@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from 'react';
@@ -68,9 +67,6 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
-
-  const [roleFilter, setRoleFilter] = useState<'all' | 'Driver' | 'Seller'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
   const sellerForm = useForm<z.infer<typeof sellerSchema>>({
     resolver: zodResolver(sellerSchema),
@@ -204,12 +200,6 @@ export default function AdminDashboard() {
           ...user,
           courseName: seller?.name || 'Unknown Course',
       };
-  });
-
-  const filteredUsers = usersWithCourseNames.filter(user => {
-    const roleMatch = roleFilter === 'all' || user.role === roleFilter;
-    const statusMatch = statusFilter === 'all' || user.status === statusFilter;
-    return roleMatch && statusMatch;
   });
 
   return (
@@ -448,21 +438,6 @@ export default function AdminDashboard() {
                 </Form>
                 <Separator />
                 <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row gap-4 justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">Filter by Role:</span>
-                      <Button variant={roleFilter === 'all' ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter('all')}>All</Button>
-                      <Button variant={roleFilter === 'Driver' ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter('Driver')}>Driver</Button>
-                      <Button variant={roleFilter === 'Seller' ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter('Seller')}>Seller</Button>
-                    </div>
-                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">Filter by Status:</span>
-                      <Button variant={statusFilter === 'all' ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter('all')}>All</Button>
-                      <Button variant={statusFilter === 'active' ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter('active')}>Active</Button>
-                      <Button variant={statusFilter === 'inactive' ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter('inactive')}>Inactive</Button>
-                    </div>
-                  </div>
-
                   <Table>
                       <TableHeader>
                           <TableRow>
@@ -475,7 +450,7 @@ export default function AdminDashboard() {
                           </TableRow>
                       </TableHeader>
                       <TableBody>
-                          {filteredUsers.map(user => (
+                          {usersWithCourseNames.map(user => (
                               <TableRow key={user.id}>
                                   <TableCell className="font-medium">{user.courseName}</TableCell>
                                   <TableCell>
@@ -519,5 +494,4 @@ export default function AdminDashboard() {
       </div>
     </div>
   );
-
-    
+}
