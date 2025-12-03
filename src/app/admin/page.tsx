@@ -44,6 +44,7 @@ import {
     SelectTrigger,
     SelectValue,
   } from "@/components/ui/select";
+import { Separator } from '@/components/ui/separator';
 
 const sellerSchema = z.object({
   name: z.string().min(2, { message: "Course name must be at least 2 characters." }),
@@ -67,6 +68,9 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
+
+  const [roleFilter, setRoleFilter] = useState<'all' | 'Driver' | 'Seller'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
   const sellerForm = useForm<z.infer<typeof sellerSchema>>({
     resolver: zodResolver(sellerSchema),
@@ -200,6 +204,12 @@ export default function AdminDashboard() {
           ...user,
           courseName: seller?.name || 'Unknown Course',
       };
+  });
+
+  const filteredUsers = usersWithCourseNames.filter(user => {
+    const roleMatch = roleFilter === 'all' || user.role === roleFilter;
+    const statusMatch = statusFilter === 'all' || user.status === statusFilter;
+    return roleMatch && statusMatch;
   });
 
   return (
@@ -436,61 +446,78 @@ export default function AdminDashboard() {
                         </div>
                     </form>
                 </Form>
+                <Separator />
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row gap-4 justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">Filter by Role:</span>
+                      <Button variant={roleFilter === 'all' ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter('all')}>All</Button>
+                      <Button variant={roleFilter === 'Driver' ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter('Driver')}>Driver</Button>
+                      <Button variant={roleFilter === 'Seller' ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter('Seller')}>Seller</Button>
+                    </div>
+                     <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">Filter by Status:</span>
+                      <Button variant={statusFilter === 'all' ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter('all')}>All</Button>
+                      <Button variant={statusFilter === 'active' ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter('active')}>Active</Button>
+                      <Button variant={statusFilter === 'inactive' ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter('inactive')}>Inactive</Button>
+                    </div>
+                  </div>
 
-                 <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Course Name</TableHead>
-                            <TableHead>User ID</TableHead>
-                            <TableHead>Role</TableHead>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {usersWithCourseNames.map(user => (
-                            <TableRow key={user.id}>
-                                <TableCell className="font-medium">{user.courseName}</TableCell>
-                                <TableCell>
-                                    <code className="text-xs">{user.id}</code>
-                                </TableCell>
-                                <TableCell>{user.role}</TableCell>
-                                <TableCell>{user.firstName} {user.lastName}</TableCell>
-                                <TableCell>
-                                    <Badge className={cn({
-                                        'bg-green-500 text-white': user.status === 'active',
-                                        'bg-gray-500 text-white': user.status === 'inactive',
-                                    })}>
-                                        {user.status === 'active' ? 'Active' : 'Inactive'}
-                                    </Badge>
-                                </TableCell>
-                                <TableCell className="text-right">
-                                     <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" className="h-8 w-8 p-0">
-                                            <span className="sr-only">Open menu</span>
-                                            <MoreHorizontal className="h-4 w-4" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuItem 
-                                                onClick={() => toggleUserStatus(user.id)}
-                                                className={cn({'text-red-600': user.status === 'active'})}
-                                            >
-                                            {user.status === 'active' ? 'Deactivate' : 'Activate'}
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-
+                  <Table>
+                      <TableHeader>
+                          <TableRow>
+                              <TableHead>Course Name</TableHead>
+                              <TableHead>User ID</TableHead>
+                              <TableHead>Role</TableHead>
+                              <TableHead>Name</TableHead>
+                              <TableHead>Status</TableHead>
+                              <TableHead className="text-right">Actions</TableHead>
+                          </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                          {filteredUsers.map(user => (
+                              <TableRow key={user.id}>
+                                  <TableCell className="font-medium">{user.courseName}</TableCell>
+                                  <TableCell>
+                                      <code className="text-xs">{user.id}</code>
+                                  </TableCell>
+                                  <TableCell>{user.role}</TableCell>
+                                  <TableCell>{user.firstName} {user.lastName}</TableCell>
+                                  <TableCell>
+                                      <Badge className={cn({
+                                          'bg-green-500 text-white': user.status === 'active',
+                                          'bg-gray-500 text-white': user.status === 'inactive',
+                                      })}>
+                                          {user.status === 'active' ? 'Active' : 'Inactive'}
+                                      </Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                      <DropdownMenu>
+                                          <DropdownMenuTrigger asChild>
+                                              <Button variant="ghost" className="h-8 w-8 p-0">
+                                              <span className="sr-only">Open menu</span>
+                                              <MoreHorizontal className="h-4 w-4" />
+                                              </Button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent align="end">
+                                              <DropdownMenuItem 
+                                                  onClick={() => toggleUserStatus(user.id)}
+                                                  className={cn({'text-red-600': user.status === 'active'})}
+                                              >
+                                              {user.status === 'active' ? 'Deactivate' : 'Activate'}
+                                              </DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                      </DropdownMenu>
+                                  </TableCell>
+                              </TableRow>
+                          ))}
+                      </TableBody>
+                  </Table>
+                </div>
             </CardContent>
         </Card>
       </div>
     </div>
   );
-}
+
+    
