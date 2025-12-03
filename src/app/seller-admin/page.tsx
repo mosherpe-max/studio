@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState } from 'react';
@@ -56,7 +57,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from '@/hooks/use-toast';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 
 const menuItemSchema = z.object({
   id: z.string().optional(),
@@ -360,7 +361,7 @@ export default function SellerAdminDashboard() {
               {dailySales.map((sale) => (
                 <TableRow key={sale.date}>
                   <TableCell className="font-medium">
-                    {format(new Date(sale.date), "PPP")}
+                    {format(parseISO(sale.date), "PPP")}
                   </TableCell>
                   <TableCell>
                     <code className="text-xs">{sale.userId}</code>
