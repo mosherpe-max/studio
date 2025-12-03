@@ -350,9 +350,9 @@ export default function AdminDashboard() {
                                     <FormLabel>Course Name</FormLabel>
                                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                                         <FormControl>
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select a course" />
-                                        </SelectTrigger>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select a course" />
+                                            </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
                                             {sellers.map(seller => (
@@ -387,9 +387,9 @@ export default function AdminDashboard() {
                                     <FormLabel>Role</FormLabel>
                                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                                         <FormControl>
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select a role" />
-                                        </SelectTrigger>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select a role" />
+                                            </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
                                             <SelectItem value="Driver">Driver</SelectItem>
