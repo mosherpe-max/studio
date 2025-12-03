@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -253,7 +254,7 @@ export default function AdminDashboard() {
                         <code className="text-xs">{seller.id}</code>
                     </TableCell>
                     <TableCell>
-                        {Math.floor(Math.random() * 200) + 50}
+                        {((seller.id * 37) % 200) + 50}
                     </TableCell>
                     <TableCell>
                     <Badge className={cn({
