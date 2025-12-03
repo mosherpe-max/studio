@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useState } from 'react';
@@ -10,7 +9,7 @@ import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MoreHorizontal, PlusCircle } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, FileDown } from 'lucide-react';
 import { getMenuBySellerId, MenuItem, dailySales, DailySale } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
@@ -158,6 +157,14 @@ export default function SellerAdminDashboard() {
         }
         return item;
     }));
+  }
+
+  function handleDownload(date: string) {
+    toast({
+        title: "Preparing Download",
+        description: `Your sales report for ${format(parseISO(date), "PPP")} is being generated.`,
+    });
+    // In a real application, you would trigger a file download here.
   }
 
   const filteredMenu = filterCategory === 'all' 
@@ -354,7 +361,8 @@ export default function SellerAdminDashboard() {
                 <TableHead>Date</TableHead>
                 <TableHead>User ID</TableHead>
                 <TableHead>Transactions</TableHead>
-                <TableHead className="text-right">Sales</TableHead>
+                <TableHead>Sales</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -367,8 +375,14 @@ export default function SellerAdminDashboard() {
                     <code className="text-xs">{sale.userId}</code>
                   </TableCell>
                   <TableCell>{sale.transactions}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell>
                     ${sale.sales.toFixed(2)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="outline" size="sm" onClick={() => handleDownload(sale.date)}>
+                        <FileDown className="mr-2 h-4 w-4" />
+                        Download
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -378,4 +392,5 @@ export default function SellerAdminDashboard() {
       </Card>
     </div>
   );
-}
+
+    
