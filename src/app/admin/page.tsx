@@ -47,7 +47,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc } from 'firebase/firestore';
+import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
@@ -96,6 +96,7 @@ export default function AdminDashboard() {
 
   // State for new Koop Admin functionality
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
+  const [noAdminsExist, setNoAdminsExist] = useState(false);
 
   const adminDocRef = useMemoFirebase(() => {
     if (firestore && user) {
@@ -103,18 +104,31 @@ export default function AdminDashboard() {
     }
     return null;
   }, [firestore, user]);
+
   const { data: adminRole, isLoading: isAdminRoleLoading } = useDoc<KoopAdmin>(adminDocRef);
   const isKoopAdmin = adminRole !== null;
   
 
   const adminRolesRef = useMemoFirebase(() => {
-    if (firestore && isKoopAdmin) {
+    // Only attempt to fetch all admins if the current user IS an admin or if we know no admins exist
+    if (firestore && (isKoopAdmin || noAdminsExist)) {
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
-  }, [firestore, isKoopAdmin]);
+  }, [firestore, isKoopAdmin, noAdminsExist]);
 
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesRef);
+
+  useEffect(() => {
+    if (firestore) {
+      const allAdminsRef = collection(firestore, 'roles_koop_admin');
+      const unsubscribe = onSnapshot(allAdminsRef, snapshot => {
+        setNoAdminsExist(snapshot.empty);
+      });
+      return () => unsubscribe();
+    }
+  }, [firestore]);
+
 
   const adminForm = useForm<z.infer<typeof adminSchema>>({
     resolver: zodResolver(adminSchema),
@@ -203,13 +217,6 @@ export default function AdminDashboard() {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
   
-  // This page has two modes:
-  // 1. If there are NO admins yet, it allows the first logged-in user to create the first admin account.
-  // 2. If there are admins and the current user is one of them, it shows the full dashboard.
-  // 3. If there are admins and the current user is NOT one, it shows an access denied message.
-
-  const noAdminsExist = (koopAdmins?.length ?? 0) === 0;
-
   if (!isKoopAdmin && !noAdminsExist) {
     return <div className="container mx-auto px-4 py-8 text-center"><p>Access Denied. You are not authorized to view this page.</p></div>;
   }
@@ -382,4 +389,3 @@ export default function AdminDashboard() {
   );
 }
 
-    
