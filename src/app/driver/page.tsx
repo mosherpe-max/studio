@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -11,6 +11,20 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { formatDistanceToNow } from 'date-fns';
 import { MapPin, CheckCircle } from 'lucide-react';
+
+const OrderTime = ({ createdAt }: { createdAt: string }) => {
+    const [relativeTime, setRelativeTime] = useState('');
+
+    useEffect(() => {
+        setRelativeTime(formatDistanceToNow(new Date(createdAt), { addSuffix: true }));
+    }, [createdAt]);
+
+    return (
+        <span className="text-sm font-normal text-muted-foreground">
+            {relativeTime}
+        </span>
+    );
+};
 
 export default function DriverDashboard() {
     const [isActive, setIsActive] = useState(true);
@@ -60,9 +74,7 @@ export default function DriverDashboard() {
                                     <CardHeader>
                                         <CardTitle className="text-base flex justify-between">
                                             Order #{order.id}
-                                            <span className="text-sm font-normal text-muted-foreground">
-                                                {formatDistanceToNow(new Date(order.createdAt), {addSuffix: true})}
-                                            </span>
+                                            <OrderTime createdAt={order.createdAt} />
                                         </CardTitle>
                                     </CardHeader>
                                     <CardContent>
