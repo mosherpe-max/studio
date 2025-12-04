@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
@@ -82,10 +82,9 @@ const userSchema = z.object({
 
 type UserWithCourse = User & { courseName: string };
 
-export default function AdminDashboard() {
+function AdminDashboardContent() {
   const { toast } = useToast();
-  const { user, isUserLoading } = useUser();
-  const router = useRouter();
+  const { user } = useUser();
   const firestore = useFirestore();
 
   // State for original functionality
@@ -109,35 +108,22 @@ export default function AdminDashboard() {
   const isKoopAdmin = adminRole !== null;
   
   useEffect(() => {
-    // This effect handles redirection for unauthenticated users.
-    if (!isUserLoading && !user) {
-      router.push('/admin/login');
-    }
-  }, [user, isUserLoading, router]);
-  
-  useEffect(() => {
-    // This effect checks if any admins exist to handle the "first admin" case.
-    // It only runs if the user is authenticated.
     if (firestore && user) { 
       const allAdminsRef = collection(firestore, 'roles_koop_admin');
       getDocs(allAdminsRef).then(snapshot => {
         setNoAdminsExist(snapshot.empty);
       }).catch(err => {
         if (err.code === 'permission-denied') {
-          // This case happens if a non-admin is trying to list admins when admins exist.
-          // We can infer that admins do exist.
           setNoAdminsExist(false);
         }
       });
-    } else if (!isUserLoading && !user) {
-        // If not authenticated, reset the check
+    } else if (user === null) {
         setNoAdminsExist(null); 
     }
-  }, [firestore, user, isUserLoading]);
+  }, [firestore, user]);
 
 
   const adminRolesRef = useMemoFirebase(() => {
-    // Only attempt to fetch the list of admins if the current user *is* an admin.
     if (firestore && isKoopAdmin) {
       return collection(firestore, 'roles_koop_admin');
     }
@@ -222,30 +208,11 @@ export default function AdminDashboard() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  // --- Render Logic ---
-
-  // 1. Primary loading gate: wait for auth status to be resolved.
-  //    The useEffect above will handle redirection if the user is not logged in.
-  if (isUserLoading) {
-    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
-  }
-
-  // At this point, `isUserLoading` is false.
-  // The redirection useEffect should have fired if `user` is null.
-  // If `user` is still null here, it means the redirect is in progress, so we continue to show the loader.
-  if (!user) {
-    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
-  }
-  
-  // 2. Secondary loading gate:
-  //    Now that we have a user, wait for their admin role and the "noAdminsExist" check to complete.
   const isCheckingPermissions = isAdminRoleLoading || noAdminsExist === null;
   if (isCheckingPermissions) {
       return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // 3. Permission check:
-  //    After all loading is done, check if the user has the required permissions.
   if (!isKoopAdmin && !noAdminsExist) {
     return <div className="container mx-auto px-4 py-8 text-center"><p>Access Denied. You are not authorized to view this page.</p></div>;
   }
@@ -417,3 +384,32 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+export default function AdminDashboard() {
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+
+  useEffect(() => {
+    // This effect handles redirection for unauthenticated users.
+    if (!isUserLoading && !user) {
+      router.push('/admin/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  // 1. Show a loader while we are determining the auth state.
+  if (isUserLoading) {
+    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
+  }
+
+  // 2. If loading is complete AND there is no user, the redirect is in progress.
+  //    Keep showing the loader to prevent a flash of the "Access Denied" page.
+  if (!user) {
+    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
+  }
+  
+  // 3. If we have a user, render the actual dashboard content which contains
+  //    its own internal permission checks.
+  return <AdminDashboardContent />;
+}
+
+    
