@@ -110,22 +110,21 @@ function AdminDashboardContent() {
   useEffect(() => {
     if (firestore) {
       const allAdminsRef = collection(firestore, 'roles_koop_admin');
-      // Only attempt to listen if the user is an admin or if we haven't determined admin status yet
-      if (isKoopAdmin || noAdminsExist === null) {
-        const unsubscribe = onSnapshot(allAdminsRef, 
-          (snapshot) => {
-            setNoAdminsExist(snapshot.empty);
-          },
-          (err) => {
-            if (err.code === 'permission-denied') {
-              setNoAdminsExist(false);
-            }
+      // Any authenticated user can check if the collection is empty.
+      const unsubscribe = onSnapshot(allAdminsRef, 
+        (snapshot) => {
+          setNoAdminsExist(snapshot.empty);
+        },
+        (err) => {
+          if (err.code === 'permission-denied') {
+            // If a non-admin gets a permission error, it means the collection is NOT empty.
+            setNoAdminsExist(false);
           }
-        );
-        return () => unsubscribe();
-      }
+        }
+      );
+      return () => unsubscribe();
     }
-  }, [firestore, isKoopAdmin, noAdminsExist]);
+  }, [firestore]);
 
 
   const adminRolesRef = useMemoFirebase(() => {
@@ -418,3 +417,5 @@ export default function AdminDashboard() {
   //    Return a loader to prevent a flash of content while the redirect happens.
   return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
 }
+
+    
