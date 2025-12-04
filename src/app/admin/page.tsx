@@ -45,9 +45,9 @@ import {
     SelectValue,
   } from "@/components/ui/select";
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
@@ -95,11 +95,19 @@ export default function AdminDashboard() {
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
 
   // State for new Koop Admin functionality
-  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null);
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
 
+  const adminDocRef = useMemoFirebase(() => {
+    if (firestore && user) {
+      return doc(firestore, 'roles_koop_admin', user.uid);
+    }
+    return null;
+  }, [firestore, user]);
+  const { data: adminRole, isLoading: isAdminRoleLoading } = useDoc<KoopAdmin>(adminDocRef);
+  const isKoopAdmin = adminRole !== null;
+  
+
   const adminRolesRef = useMemoFirebase(() => {
-    // Only create the collection reference if the user is an admin
     if (firestore && isKoopAdmin) {
       return collection(firestore, 'roles_koop_admin');
     }
@@ -118,14 +126,7 @@ export default function AdminDashboard() {
       router.push('/admin/login');
       return;
     }
-    if (user && firestore) {
-      const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-      const unsub = onSnapshot(adminDocRef, (doc) => {
-        setIsKoopAdmin(doc.exists());
-      });
-      return () => unsub();
-    }
-  }, [user, isUserLoading, firestore, router]);
+  }, [user, isUserLoading, router]);
 
   const sellerForm = useForm<z.infer<typeof sellerSchema>>({
     resolver: zodResolver(sellerSchema),
@@ -175,7 +176,6 @@ export default function AdminDashboard() {
   
   function onAdminSubmit(values: z.infer<typeof adminSchema>) {
     if (!firestore) return;
-    // We need to get a new reference here because adminRolesRef might be null
     const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
     const adminData = {
         id: values.uid,
@@ -199,11 +199,18 @@ export default function AdminDashboard() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  if (isUserLoading || isKoopAdmin === null) {
+  if (isUserLoading || isAdminRoleLoading) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
+  
+  // This page has two modes:
+  // 1. If there are NO admins yet, it allows the first logged-in user to create the first admin account.
+  // 2. If there are admins and the current user is one of them, it shows the full dashboard.
+  // 3. If there are admins and the current user is NOT one, it shows an access denied message.
 
-  if (!isKoopAdmin) {
+  const noAdminsExist = (koopAdmins?.length ?? 0) === 0;
+
+  if (!isKoopAdmin && !noAdminsExist) {
     return <div className="container mx-auto px-4 py-8 text-center"><p>Access Denied. You are not authorized to view this page.</p></div>;
   }
   
@@ -234,8 +241,8 @@ export default function AdminDashboard() {
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Add New Koop Admin</DialogTitle>
-                  <DialogDescription>Enter the new admin's Firebase UID and details.</DialogDescription>
+                  <DialogTitle>{noAdminsExist ? "Create First Admin" : "Add New Koop Admin"}</DialogTitle>
+                  <DialogDescription>{noAdminsExist ? "There are no admins yet. Add the first one now." : "Enter the new admin's Firebase UID and details."}</DialogDescription>
                 </DialogHeader>
                 <Form {...adminForm}>
                   <form onSubmit={adminForm.handleSubmit(onAdminSubmit)} className="space-y-4 py-4">
@@ -276,24 +283,32 @@ export default function AdminDashboard() {
                 {isAdminRolesLoading ? (
                     <TableRow><TableCell colSpan={5} className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></TableCell></TableRow>
                 ) : (
-                  koopAdmins?.map(admin => (
-                    <TableRow key={admin.id}>
-                      <TableCell className="font-medium">{admin.firstName} {admin.lastName}</TableCell>
-                      <TableCell>{admin.email}</TableCell>
-                      <TableCell><code>{admin.id}</code></TableCell>
-                      <TableCell>
-                        <Badge variant={admin.isActive ? 'default' : 'secondary'} className={cn({'bg-green-500 text-white': admin.isActive, 'bg-gray-500 text-white': !admin.isActive})}>
-                          {admin.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
+                  (koopAdmins && koopAdmins.length > 0) ? (
+                    koopAdmins.map(admin => (
+                      <TableRow key={admin.id}>
+                        <TableCell className="font-medium">{admin.firstName} {admin.lastName}</TableCell>
+                        <TableCell>{admin.email}</TableCell>
+                        <TableCell><code>{admin.id}</code></TableCell>
+                        <TableCell>
+                          <Badge variant={admin.isActive ? 'default' : 'secondary'} className={cn({'bg-green-500 text-white': admin.isActive, 'bg-gray-500 text-white': !admin.isActive})}>
+                            {admin.isActive ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </TableCell>
+                         <TableCell className="text-right">
+                            <Button variant="ghost" size="icon" onClick={() => toggleAdminStatus(admin)}>
+                              {admin.isActive ? <ShieldOff className="h-4 w-4 text-red-600"/> : <ShieldCheck className="h-4 w-4 text-green-600"/>}
+                              <span className="sr-only">{admin.isActive ? 'Deactivate' : 'Activate'}</span>
+                            </Button>
+                         </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                        No administrators found. Click "Add Koop Admin" to create the first one.
                       </TableCell>
-                       <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" onClick={() => toggleAdminStatus(admin)}>
-                            {admin.isActive ? <ShieldOff className="h-4 w-4 text-red-600"/> : <ShieldCheck className="h-4 w-4 text-green-600"/>}
-                            <span className="sr-only">{admin.isActive ? 'Deactivate' : 'Activate'}</span>
-                          </Button>
-                       </TableCell>
                     </TableRow>
-                  ))
+                  )
                 )}
               </TableBody>
             </Table>

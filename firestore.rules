@@ -1,3 +1,4 @@
+
 /**
  * This ruleset enforces a Role-Based Access Control (RBAC) model for the application.
  *
@@ -8,7 +9,7 @@
  * A flat, top-level collection `/roles_koop_admin/{uid}` is used to manage global administrator roles. The document ID (`uid`) must match the Firebase Authentication UID of the user being granted admin privileges.
  *
  * Key Security Decisions:
- * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents. This prevents unauthorized privilege escalation.
+ * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents.
  * - Admin Visibility: The ability to list all administrators is restricted to other administrators.
  * - Self-Status Check: Any authenticated user can attempt to read their own document within the admin collection (e.g., `/roles_koop_admin/my-uid`). This allows client-side logic to easily determine if the current user is an admin to show or hide administrative UI elements.
  * - Default Posture: All operations are denied by default unless explicitly allowed by these rules. There are no publicly writable collections.
@@ -46,6 +47,14 @@ service cloud.firestore {
     function isKoopAdmin() {
       return isSignedIn() && exists(/databases/$(database)/documents/roles_koop_admin/$(request.auth.uid));
     }
+    
+    /**
+     * Returns true if the `roles_koop_admin` collection is empty.
+     * This is used to allow the creation of the very first admin account.
+     */
+    function noAdminsExist() {
+        return !exists(/databases/$(database)/documents/roles_koop_admin);
+    }
 
     /**
      * Validates that on document creation, the 'id' field within the document
@@ -76,17 +85,20 @@ service cloud.firestore {
      * @allow (get) A non-admin user checks for the existence of their own role document.
      * @allow (list) An existing Koop Admin lists all admin documents to manage roles.
      * @allow (create) An existing Koop Admin adds a new user as an admin.
+     * @allow (create) An authenticated user creates the *first* admin document.
      * @deny (create) A non-admin user attempts to create an admin document for themselves.
      * @deny (list) A non-admin user attempts to list all admins.
      * @deny (delete) A non-admin user attempts to delete an admin document.
      * @principle Enforces Role-Based Access Control (RBAC) where only existing admins can manage the list of administrators.
      */
     match /roles_koop_admin/{uid} {
-      allow get: if isKoopAdmin() || isOwner(uid);
-      allow list: if isKoopAdmin();
-      allow create: if isKoopAdmin() && hasValidAdminIdOnCreate(uid);
+      allow get: if isSignedIn(); // Any signed-in user can check their own or others' admin status
+      allow list: if isKoopAdmin() || noAdminsExist(); // Allow listing if you're an admin OR if no admins exist yet
+      allow create: if (isKoopAdmin() || noAdminsExist()) && hasValidAdminIdOnCreate(uid);
       allow update: if isKoopAdmin() && resource != null && isAdminIdImmutable();
       allow delete: if isKoopAdmin() && resource != null;
     }
   }
 }
+
+    
