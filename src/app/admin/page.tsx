@@ -45,12 +45,11 @@ import {
     SelectValue,
   } from "@/components/ui/select";
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, onSnapshot, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
-// New schema for Koop Admins
 const adminSchema = z.object({
   uid: z.string().min(1, { message: "User ID is required." }),
   email: z.string().email({ message: "Invalid email address." }),
@@ -87,17 +86,14 @@ function AdminDashboardContent() {
   const { user } = useUser();
   const firestore = useFirestore();
 
-  // State for original functionality
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
 
-  // State for new Koop Admin functionality
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
-  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null); // Use null for initial loading state
+  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null);
 
-  // Check current user's admin status directly
   useEffect(() => {
     async function checkAdminStatus() {
       if (user && firestore) {
@@ -106,7 +102,6 @@ function AdminDashboardContent() {
           const docSnap = await getDoc(adminDocRef);
           setIsKoopAdmin(docSnap.exists());
         } catch (error) {
-          // This might happen if rules are misconfigured, but getDoc is generally allowed
           console.error("Error checking admin status:", error);
           setIsKoopAdmin(false);
         }
@@ -115,7 +110,6 @@ function AdminDashboardContent() {
     checkAdminStatus();
   }, [user, firestore]);
   
-  // Only fetch all admins if the current user IS an admin
   const adminRolesRef = useMemoFirebase(() => {
     if (firestore && isKoopAdmin === true) {
       return collection(firestore, 'roles_koop_admin');
@@ -187,9 +181,6 @@ function AdminDashboardContent() {
         lastName: values.lastName,
         isActive: true
     };
-    // The security rule for creating allows any admin to create.
-    // If the collection is empty, it also allows creation, but this is handled by isKoopAdmin check.
-    // For simplicity, we just assume the current user is an admin to perform this.
     setDocumentNonBlocking(newAdminRef, adminData, { merge: true });
     toast({ title: "Koop Admin Added", description: `${values.firstName} ${values.lastName} is now an admin.` });
     adminForm.reset();
@@ -204,12 +195,10 @@ function AdminDashboardContent() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  // Show loader while checking the user's admin status
   if (isKoopAdmin === null) {
       return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // If the user is not an admin, show access denied.
   if (isKoopAdmin === false) {
     return <div className="container mx-auto px-4 py-8 text-center"><Card className="max-w-md mx-auto"><CardHeader><CardTitle>Access Denied</CardTitle></CardHeader><CardContent><p>You are not authorized to view this page.</p></CardContent></Card></div>;
   }
@@ -228,7 +217,6 @@ function AdminDashboardContent() {
 
       <div className="space-y-8">
 
-        {/* KOOP ADMIN MANAGEMENT */}
         <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
@@ -315,7 +303,6 @@ function AdminDashboardContent() {
           </CardContent>
         </Card>
 
-        {/* SELLER MANAGEMENT */}
         <Card className="shadow-lg">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
@@ -352,7 +339,6 @@ function AdminDashboardContent() {
             </CardContent>
         </Card>
 
-        {/* USER MANAGEMENT */}
         <Card className="shadow-lg">
             <CardHeader><CardTitle>Manage Users</CardTitle><CardDescription>Create new users and assign them to a course.</CardDescription></CardHeader>
             <CardContent className="space-y-6">
@@ -386,27 +372,20 @@ export default function AdminDashboard() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
 
-  // This effect handles redirection for unauthenticated users.
   useEffect(() => {
-    // If loading is complete AND there is no user, redirect to login.
     if (!isUserLoading && !user) {
       router.push('/admin/login');
     }
   }, [user, isUserLoading, router]);
 
-  // 1. Show a loader while we are determining the auth state.
   if (isUserLoading) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // 2. If loading is complete AND there is a user, we can render the dashboard content.
-  //    The dashboard content itself will handle its own permission checks.
   if (user) {
     return <AdminDashboardContent />;
   }
   
-  // 3. If loading is complete AND there is no user, the redirect is in progress.
-  //    Return a loader to prevent a flash of content while the redirect happens.
   return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
 }
 
