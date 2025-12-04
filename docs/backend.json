@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "KoopAdmin": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "KoopAdmin",
+      "type": "object",
+      "description": "Represents an administrator for the Koop application with access to administrative functions.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Koop Admin entity."
+        },
+        "username": {
+          "type": "string",
+          "description": "The username of the Koop administrator."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email address of the Koop administrator.",
+          "format": "email"
+        },
+        "firstName": {
+          "type": "string",
+          "description": "The first name of the Koop administrator."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "The last name of the Koop administrator."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Indicates whether the Koop administrator account is active."
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "email",
+        "firstName",
+        "lastName",
+        "isActive"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/roles_koop_admin/{uid}",
+        "definition": {
+          "entityName": "KoopAdmin",
+          "schema": {
+            "$ref": "#/backend/entities/KoopAdmin"
+          },
+          "description": "Collection to store Koop Admin user IDs. Existence of a document with a UID grants admin privileges.",
+          "params": [
+            {
+              "name": "uid",
+              "description": "The Firebase Auth UID of the Koop administrator."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "This design prioritizes security and scalability for the Koop application. By establishing a dedicated collection for Koop Admins (`/roles_koop_admin/{uid}`), we avoid hierarchical authorization dependencies and ensure atomic operations. The existence of a document in this collection grants admin privileges based solely on `request.auth.uid`, simplifying security rules and making them more robust and debuggable. This approach facilitates secure `list` operations, aligning with the principle that rules are not filters. The structure supports the integrity of admin user management by clearly defining who has administrative access to the Koop platform."
+  }
+}
