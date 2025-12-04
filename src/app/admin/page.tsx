@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle } from 'lucide-react';
-import { sellers as initialSellers, Seller, users as initialUsers, User, getSellerById } from '@/lib/placeholder-data';
+import { sellers as initialSellers, Seller, users as initialUsers, User } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -196,7 +196,7 @@ export default function AdminDashboard() {
   }
 
   const usersWithCourseNames: UserWithCourse[] = users.map(user => {
-      const seller = getSellerById(user.courseId);
+      const seller = sellers.find(s => s.id === user.courseId);
       return {
           ...user,
           courseName: seller?.name || 'Unknown Course',
@@ -497,5 +497,3 @@ export default function AdminDashboard() {
   );
 }
   
-
-    
