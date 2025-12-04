@@ -105,25 +105,27 @@ function AdminDashboardContent() {
   }, [firestore, user]);
 
   const { data: adminRole, isLoading: isAdminRoleLoading } = useDoc<KoopAdmin>(adminDocRef);
-  const isKoopAdmin = adminRole !== null;
+  const isKoopAdmin = !!adminRole;
   
   useEffect(() => {
     if (firestore) {
       const allAdminsRef = collection(firestore, 'roles_koop_admin');
-      const unsubscribe = onSnapshot(allAdminsRef, 
-        (snapshot) => {
-          setNoAdminsExist(snapshot.empty);
-        },
-        (err) => {
-          // If we get a permission denied, it means we aren't an admin and the collection is not empty.
-          if (err.code === 'permission-denied') {
-            setNoAdminsExist(false);
+      // Only attempt to listen if the user is an admin or if we haven't determined admin status yet
+      if (isKoopAdmin || noAdminsExist === null) {
+        const unsubscribe = onSnapshot(allAdminsRef, 
+          (snapshot) => {
+            setNoAdminsExist(snapshot.empty);
+          },
+          (err) => {
+            if (err.code === 'permission-denied') {
+              setNoAdminsExist(false);
+            }
           }
-        }
-      );
-      return () => unsubscribe();
+        );
+        return () => unsubscribe();
+      }
     }
-  }, [firestore]);
+  }, [firestore, isKoopAdmin, noAdminsExist]);
 
 
   const adminRolesRef = useMemoFirebase(() => {
@@ -217,7 +219,7 @@ function AdminDashboardContent() {
   }
 
   if (!isKoopAdmin && !noAdminsExist) {
-    return <div className="container mx-auto px-4 py-8 text-center"><p>Access Denied. You are not authorized to view this page.</p></div>;
+    return <div className="container mx-auto px-4 py-8 text-center"><Card className="max-w-md mx-auto"><CardHeader><CardTitle>Access Denied</CardTitle></CardHeader><CardContent><p>You are not authorized to view this page.</p></CardContent></Card></div>;
   }
   
   const usersWithCourseNames: UserWithCourse[] = users.map(user => {
@@ -311,7 +313,7 @@ function AdminDashboardContent() {
                   ) : (
                     <TableRow>
                       <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                        No administrators found. Click "Add Koop Admin" to create the first one.
+                        {noAdminsExist ? 'No administrators found. Click "Add Koop Admin" to create the first one.' : 'Loading administrators...'}
                       </TableCell>
                     </TableRow>
                   )
@@ -413,6 +415,6 @@ export default function AdminDashboard() {
   }
   
   // 3. If loading is complete AND there is no user, the redirect is in progress.
-  //    Return a loader to prevent a flash of the "Access Denied" page or other content.
+  //    Return a loader to prevent a flash of content while the redirect happens.
   return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
 }
