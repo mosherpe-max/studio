@@ -84,10 +84,11 @@ service cloud.firestore {
      * @allow (get) An existing Koop Admin reads another admin's document.
      * @allow (get) A non-admin user checks for the existence of their own role document.
      * @allow (list) An existing Koop Admin lists all admin documents to manage roles.
+     * @allow (list) Any authenticated user can check if the collection is empty.
      * @allow (create) An existing Koop Admin adds a new user as an admin.
      * @allow (create) An authenticated user creates the *first* admin document.
      * @deny (create) A non-admin user attempts to create an admin document for themselves.
-     * @deny (list) A non-admin user attempts to list all admins.
+     * @deny (list) A non-admin user attempts to list all admins if the collection is not empty.
      * @deny (delete) A non-admin user attempts to delete an admin document.
      * @principle Enforces Role-Based Access Control (RBAC) where only existing admins can manage the list of administrators.
      */

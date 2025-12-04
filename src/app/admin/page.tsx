@@ -47,7 +47,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, getDocs } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
@@ -96,7 +96,7 @@ export default function AdminDashboard() {
 
   // State for new Koop Admin functionality
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
-  const [noAdminsExist, setNoAdminsExist] = useState(false);
+  const [noAdminsExist, setNoAdminsExist] = useState<boolean | null>(null);
 
   const adminDocRef = useMemoFirebase(() => {
     if (firestore && user) {
@@ -108,27 +108,32 @@ export default function AdminDashboard() {
   const { data: adminRole, isLoading: isAdminRoleLoading } = useDoc<KoopAdmin>(adminDocRef);
   const isKoopAdmin = adminRole !== null;
   
+  useEffect(() => {
+    if (firestore && user) { // Only check if we have a logged in user
+      const allAdminsRef = collection(firestore, 'roles_koop_admin');
+      getDocs(allAdminsRef).then(snapshot => {
+        setNoAdminsExist(snapshot.empty);
+      }).catch(err => {
+        // If we get a permission error, it means we are not an admin and admins DO exist.
+        // We can infer that `noAdminsExist` is false.
+        if (err.code === 'permission-denied') {
+          setNoAdminsExist(false);
+        }
+      });
+    } else if (!isUserLoading && !user) {
+        setNoAdminsExist(null); // Reset when user logs out
+    }
+  }, [firestore, user, isUserLoading]);
+
 
   const adminRolesRef = useMemoFirebase(() => {
-    // Only attempt to fetch all admins if the current user IS an admin or if we know no admins exist
-    if (firestore && (isKoopAdmin || noAdminsExist)) {
+    if (firestore && isKoopAdmin) {
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
-  }, [firestore, isKoopAdmin, noAdminsExist]);
+  }, [firestore, isKoopAdmin]);
 
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesRef);
-
-  useEffect(() => {
-    if (firestore) {
-      const allAdminsRef = collection(firestore, 'roles_koop_admin');
-      const unsubscribe = onSnapshot(allAdminsRef, snapshot => {
-        setNoAdminsExist(snapshot.empty);
-      });
-      return () => unsubscribe();
-    }
-  }, [firestore]);
-
 
   const adminForm = useForm<z.infer<typeof adminSchema>>({
     resolver: zodResolver(adminSchema),
@@ -213,7 +218,9 @@ export default function AdminDashboard() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  if (isUserLoading || isAdminRoleLoading) {
+  const showLoading = isUserLoading || isAdminRoleLoading || noAdminsExist === null;
+
+  if (showLoading) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
   
@@ -287,7 +294,7 @@ export default function AdminDashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isAdminRolesLoading ? (
+                {isAdminRolesLoading && isKoopAdmin ? (
                     <TableRow><TableCell colSpan={5} className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></TableCell></TableRow>
                 ) : (
                   (koopAdmins && koopAdmins.length > 0) ? (
@@ -389,3 +396,4 @@ export default function AdminDashboard() {
   );
 }
 
+    
