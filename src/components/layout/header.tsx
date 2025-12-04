@@ -1,12 +1,16 @@
+
 "use client";
 
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { Menu, X, LogOut } from "lucide-react";
 import { useState } from "react";
 import { KoopLogo } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { useAuth, useUser } from "@/firebase";
+import { signOut } from "firebase/auth";
+import { useRouter } from "next/navigation";
+import { Skeleton } from "../ui/skeleton";
 
 const navLinks = [
   { href: "/#features", label: "Features" },
@@ -15,13 +19,57 @@ const navLinks = [
 ];
 
 const adminLinks = [
-    { href: "/driver/login", label: "Driver" },
-    { href: "/seller-admin/login", label: "Seller" },
-    { href: "/admin/login", label: "Admin" },
-]
+  { href: "/driver/login", label: "Driver" },
+  { href: "/seller-admin/login", label: "Seller" },
+  { href: "/admin/login", label: "Admin" },
+];
 
 export function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
+  const router = useRouter();
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      // After signing out, redirect to the homepage.
+      router.push('/');
+    } catch (error) {
+      console.error("Error signing out: ", error);
+    }
+  };
+
+  const AuthNav = () => {
+    if (isUserLoading) {
+      return <Skeleton className="h-9 w-24" />;
+    }
+    if (user) {
+      return (
+        <div className="flex items-center gap-2">
+           <span className="text-sm text-muted-foreground hidden sm:inline">
+            {user.email}
+          </span>
+          <Button variant="ghost" onClick={handleSignOut} size="icon" aria-label="Sign out">
+            <LogOut className="h-5 w-5" />
+          </Button>
+        </div>
+      );
+    }
+    return (
+      <nav className="hidden md:flex items-center gap-2">
+        {adminLinks.map((link) => (
+          <Button key={link.href} variant="ghost" asChild>
+            <Link href={link.href}>{link.label}</Link>
+          </Button>
+        ))}
+        <Button asChild style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-foreground)' }}>
+          <Link href="/sellers/1/menu">Get Started</Link>
+        </Button>
+      </nav>
+    );
+  };
+
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -78,6 +126,18 @@ export function Header() {
                 </Link>
               ))}
             </div>
+             {user && (
+              <>
+                <div className="my-4 h-px w-full bg-border" />
+                <div className="flex flex-col space-y-3">
+                  <span className="px-4 text-sm text-muted-foreground">{user.email}</span>
+                  <Button variant="ghost" onClick={() => { handleSignOut(); setIsMenuOpen(false); }} className="justify-start">
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </Button>
+                </div>
+              </>
+            )}
           </SheetContent>
         </Sheet>
         
@@ -85,16 +145,7 @@ export function Header() {
           <div className="w-full flex-1 md:w-auto md:flex-none">
             {/* Can add a search bar here if needed */}
           </div>
-          <nav className="hidden md:flex items-center gap-2">
-            {adminLinks.map(link => (
-                <Button key={link.href} variant="ghost" asChild>
-                    <Link href={link.href}>{link.label}</Link>
-                </Button>
-            ))}
-            <Button asChild style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-foreground)' }}>
-                <Link href="/sellers/1/menu">Get Started</Link>
-            </Button>
-          </nav>
+          <AuthNav />
         </div>
       </div>
     </header>
