@@ -416,7 +416,6 @@ export default function SellerAdminDashboard() {
       </Card>
     </div>
   );
-
-    
+}
 
     
