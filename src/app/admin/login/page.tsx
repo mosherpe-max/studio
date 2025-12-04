@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -11,6 +12,7 @@ import { KoopLogo } from '@/components/icons';
 import { useAuth, initiateEmailSignIn, useUser } from '@/firebase';
 import { FirebaseError } from 'firebase/app';
 import { Loader2 } from 'lucide-react';
+import { onAuthStateChanged, User } from 'firebase/auth';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -24,28 +26,49 @@ export default function AdminLoginPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // This effect will still handle the case where a user is ALREADY logged in
+    // when they visit the login page.
     if (!isUserLoading && user) {
         router.push('/admin');
     }
-  }, [user, isUserLoading, router])
-
+  }, [user, isUserLoading, router]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
 
-    // The onAuthStateChanged listener in the useUser hook will handle success.
-    // We only need to handle errors here.
-    auth.onAuthStateChanged(
-        (user) => {
-            // This is handled by the main provider now.
+    // We'll listen for the next auth state change.
+    const unsubscribe = onAuthStateChanged(auth,
+        (loggedInUser: User | null) => {
+            unsubscribe(); // We only need to listen for the first event.
+            setIsLoading(false);
+            if (loggedInUser) {
+                // On successful login, redirect immediately.
+                router.push('/admin');
+            }
         },
         (error) => {
+            // This error callback handles auth service issues, not login failures.
+            unsubscribe();
             setIsLoading(false);
-            let errorMessage = "An unexpected error occurred. Please try again.";
-            if (error instanceof FirebaseError) {
-                switch (error.code) {
+            setError("An unexpected authentication error occurred.");
+            toast({
+                title: "Error",
+                description: "An unexpected authentication error occurred.",
+                variant: "destructive"
+            });
+        }
+    );
+
+    // Initiate the sign-in. We add a .catch() here to handle specific login errors
+    // like wrong password, which don't trigger the error callback of onAuthStateChanged.
+    initiateEmailSignIn(auth, email, password, (loginError) => {
+        setIsLoading(false);
+        let errorMessage = "An unexpected error occurred. Please try again.";
+        if (loginError) {
+             if (loginError instanceof FirebaseError) {
+                switch (loginError.code) {
                     case 'auth/user-not-found':
                     case 'auth/wrong-password':
                     case 'auth/invalid-credential':
@@ -59,18 +82,19 @@ export default function AdminLoginPage() {
                         break;
                 }
             }
-            setError(errorMessage);
-            toast({
-                title: "Login Failed",
-                description: errorMessage,
-                variant: "destructive"
-            });
         }
-    );
-
-    initiateEmailSignIn(auth, email, password);
+        setError(errorMessage);
+        toast({
+            title: "Login Failed",
+            description: errorMessage,
+            variant: "destructive"
+        });
+        // We might already be unsubscribed, but it's safe to call again.
+        unsubscribe();
+    });
   };
 
+  // While checking auth state or if user is already logged in, show a loader.
   if (isUserLoading || user) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
