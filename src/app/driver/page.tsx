@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { formatDistanceToNow } from 'date-fns';
 import { MapPin, CheckCircle } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const OrderTime = ({ createdAt }: { createdAt: string }) => {
     const [relativeTime, setRelativeTime] = useState('');
@@ -39,11 +40,33 @@ const OrderTime = ({ createdAt }: { createdAt: string }) => {
 
 export default function DriverDashboard() {
     const [isActive, setIsActive] = useState(true);
+    const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number } | null>(null);
     const orders = mockOrders.filter(o => o.status !== 'Delivered');
 
-    const driverLocation = { lat: 36.569, lng: -121.950 };
+    const fetchDriverLocation = useCallback(() => {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                setDriverLocation({
+                    lat: position.coords.latitude,
+                    lng: position.coords.longitude,
+                });
+            },
+            (error) => {
+                console.error("Error getting driver's location:", error);
+                // Fallback to a default location if geolocation fails
+                setDriverLocation({ lat: 36.569, lng: -121.950 });
+            }
+        );
+    }, []);
+
+    useEffect(() => {
+        fetchDriverLocation();
+        const intervalId = setInterval(fetchDriverLocation, 30000); // Refresh every 30 seconds
+        return () => clearInterval(intervalId);
+    }, [fetchDriverLocation]);
+    
     const buyerLocations = orders.map(o => ({...o.buyerLocation, type: 'buyer' as const}));
-    const allMarkers = [{ ...driverLocation, type: 'driver' as const }, ...buyerLocations];
+    const allMarkers = driverLocation ? [{ ...driverLocation, type: 'driver' as const }, ...buyerLocations] : buyerLocations;
     const mapCenter = driverLocation;
 
     return (
@@ -65,7 +88,14 @@ export default function DriverDashboard() {
                         </CardHeader>
                         <CardContent>
                             <div className="h-[640px] w-full rounded-lg overflow-hidden">
-                                <MapView center={mapCenter} markers={allMarkers} zoom={13} />
+                                {mapCenter ? (
+                                    <MapView center={mapCenter} markers={allMarkers} zoom={13} />
+                                ) : (
+                                    <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4 relative">
+                                        <p className="font-semibold z-10">Fetching your location...</p>
+                                        <Skeleton className="w-full h-full absolute inset-0" />
+                                    </div>
+                                )}
                             </div>
                         </CardContent>
                     </Card>
