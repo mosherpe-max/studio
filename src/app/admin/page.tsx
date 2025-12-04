@@ -47,7 +47,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, getDoc } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
@@ -95,40 +95,29 @@ function AdminDashboardContent() {
 
   // State for new Koop Admin functionality
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
-  const [noAdminsExist, setNoAdminsExist] = useState<boolean | null>(null);
+  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null); // Use null for initial loading state
 
-  const adminDocRef = useMemoFirebase(() => {
-    if (firestore && user) {
-      return doc(firestore, 'roles_koop_admin', user.uid);
-    }
-    return null;
-  }, [firestore, user]);
-
-  const { data: adminRole, isLoading: isAdminRoleLoading } = useDoc<KoopAdmin>(adminDocRef);
-  const isKoopAdmin = !!adminRole;
-  
+  // Check current user's admin status directly
   useEffect(() => {
-    if (firestore) {
-      const allAdminsRef = collection(firestore, 'roles_koop_admin');
-      // Any authenticated user can check if the collection is empty.
-      const unsubscribe = onSnapshot(allAdminsRef, 
-        (snapshot) => {
-          setNoAdminsExist(snapshot.empty);
-        },
-        (err) => {
-          if (err.code === 'permission-denied') {
-            // If a non-admin gets a permission error, it means the collection is NOT empty.
-            setNoAdminsExist(false);
-          }
+    async function checkAdminStatus() {
+      if (user && firestore) {
+        const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
+        try {
+          const docSnap = await getDoc(adminDocRef);
+          setIsKoopAdmin(docSnap.exists());
+        } catch (error) {
+          // This might happen if rules are misconfigured, but getDoc is generally allowed
+          console.error("Error checking admin status:", error);
+          setIsKoopAdmin(false);
         }
-      );
-      return () => unsubscribe();
+      }
     }
-  }, [firestore]);
-
-
+    checkAdminStatus();
+  }, [user, firestore]);
+  
+  // Only fetch all admins if the current user IS an admin
   const adminRolesRef = useMemoFirebase(() => {
-    if (firestore && isKoopAdmin) {
+    if (firestore && isKoopAdmin === true) {
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
@@ -198,6 +187,9 @@ function AdminDashboardContent() {
         lastName: values.lastName,
         isActive: true
     };
+    // The security rule for creating allows any admin to create.
+    // If the collection is empty, it also allows creation, but this is handled by isKoopAdmin check.
+    // For simplicity, we just assume the current user is an admin to perform this.
     setDocumentNonBlocking(newAdminRef, adminData, { merge: true });
     toast({ title: "Koop Admin Added", description: `${values.firstName} ${values.lastName} is now an admin.` });
     adminForm.reset();
@@ -212,12 +204,13 @@ function AdminDashboardContent() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  const isCheckingPermissions = isAdminRoleLoading || noAdminsExist === null;
-  if (isCheckingPermissions) {
+  // Show loader while checking the user's admin status
+  if (isKoopAdmin === null) {
       return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  if (!isKoopAdmin && !noAdminsExist) {
+  // If the user is not an admin, show access denied.
+  if (isKoopAdmin === false) {
     return <div className="container mx-auto px-4 py-8 text-center"><Card className="max-w-md mx-auto"><CardHeader><CardTitle>Access Denied</CardTitle></CardHeader><CardContent><p>You are not authorized to view this page.</p></CardContent></Card></div>;
   }
   
@@ -248,8 +241,8 @@ function AdminDashboardContent() {
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>{noAdminsExist ? "Create First Admin" : "Add New Koop Admin"}</DialogTitle>
-                  <DialogDescription>{noAdminsExist ? "There are no admins yet. Add the first one now." : "Enter the new admin's Firebase UID and details."}</DialogDescription>
+                  <DialogTitle>Add New Koop Admin</DialogTitle>
+                  <DialogDescription>Enter the new admin's Firebase UID and details.</DialogDescription>
                 </DialogHeader>
                 <Form {...adminForm}>
                   <form onSubmit={adminForm.handleSubmit(onAdminSubmit)} className="space-y-4 py-4">
@@ -287,7 +280,7 @@ function AdminDashboardContent() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isAdminRolesLoading && isKoopAdmin ? (
+                {isAdminRolesLoading ? (
                     <TableRow><TableCell colSpan={5} className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></TableCell></TableRow>
                 ) : (
                   (koopAdmins && koopAdmins.length > 0) ? (
@@ -312,7 +305,7 @@ function AdminDashboardContent() {
                   ) : (
                     <TableRow>
                       <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                        {noAdminsExist ? 'No administrators found. Click "Add Koop Admin" to create the first one.' : 'Loading administrators...'}
+                         No administrators found. Click "Add Koop Admin" to create one.
                       </TableCell>
                     </TableRow>
                   )
@@ -402,13 +395,12 @@ export default function AdminDashboard() {
   }, [user, isUserLoading, router]);
 
   // 1. Show a loader while we are determining the auth state.
-  //    This is the crucial first check.
   if (isUserLoading) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // 2. If loading is complete AND there is a user, we can render the dashboard.
-  //    The dashboard content itself will handle permission checks.
+  // 2. If loading is complete AND there is a user, we can render the dashboard content.
+  //    The dashboard content itself will handle its own permission checks.
   if (user) {
     return <AdminDashboardContent />;
   }
