@@ -124,16 +124,20 @@ export default function AdminDashboard() {
         setNoAdminsExist(snapshot.empty);
       }).catch(err => {
         if (err.code === 'permission-denied') {
+          // This case happens if a non-admin is trying to list admins when admins exist.
+          // We can infer that admins do exist.
           setNoAdminsExist(false);
         }
       });
     } else if (!isUserLoading && !user) {
+        // If not authenticated, reset the check
         setNoAdminsExist(null); 
     }
   }, [firestore, user, isUserLoading]);
 
 
   const adminRolesRef = useMemoFirebase(() => {
+    // Only attempt to fetch the list of admins if the current user *is* an admin.
     if (firestore && isKoopAdmin) {
       return collection(firestore, 'roles_koop_admin');
     }
@@ -218,19 +222,30 @@ export default function AdminDashboard() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  // Primary loading gate: wait for auth status to be resolved.
-  // If not logged in, the useEffect above will trigger a redirect.
-  if (isUserLoading || !user) {
+  // --- Render Logic ---
+
+  // 1. Primary loading gate: wait for auth status to be resolved.
+  //    The useEffect above will handle redirection if the user is not logged in.
+  if (isUserLoading) {
+    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
+  }
+
+  // At this point, `isUserLoading` is false.
+  // The redirection useEffect should have fired if `user` is null.
+  // If `user` is still null here, it means the redirect is in progress, so we continue to show the loader.
+  if (!user) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
   
-  // Secondary loading gate: wait for the admin role check to complete.
+  // 2. Secondary loading gate:
+  //    Now that we have a user, wait for their admin role and the "noAdminsExist" check to complete.
   const isCheckingPermissions = isAdminRoleLoading || noAdminsExist === null;
   if (isCheckingPermissions) {
       return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // After all loading, check for permissions.
+  // 3. Permission check:
+  //    After all loading is done, check if the user has the required permissions.
   if (!isKoopAdmin && !noAdminsExist) {
     return <div className="container mx-auto px-4 py-8 text-center"><p>Access Denied. You are not authorized to view this page.</p></div>;
   }
@@ -402,5 +417,3 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
-    
