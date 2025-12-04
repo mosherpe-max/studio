@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useForm } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
@@ -47,7 +47,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDocs } from 'firebase/firestore';
+import { collection, doc, onSnapshot, getDocs } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
@@ -108,19 +108,22 @@ function AdminDashboardContent() {
   const isKoopAdmin = adminRole !== null;
   
   useEffect(() => {
-    if (firestore && user) { 
+    if (firestore) {
       const allAdminsRef = collection(firestore, 'roles_koop_admin');
-      getDocs(allAdminsRef).then(snapshot => {
-        setNoAdminsExist(snapshot.empty);
-      }).catch(err => {
-        if (err.code === 'permission-denied') {
-          setNoAdminsExist(false);
+      const unsubscribe = onSnapshot(allAdminsRef, 
+        (snapshot) => {
+          setNoAdminsExist(snapshot.empty);
+        },
+        (err) => {
+          // If we get a permission denied, it means we aren't an admin and the collection is not empty.
+          if (err.code === 'permission-denied') {
+            setNoAdminsExist(false);
+          }
         }
-      });
-    } else if (user === null) {
-        setNoAdminsExist(null); 
+      );
+      return () => unsubscribe();
     }
-  }, [firestore, user]);
+  }, [firestore]);
 
 
   const adminRolesRef = useMemoFirebase(() => {
@@ -389,27 +392,27 @@ export default function AdminDashboard() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
 
+  // This effect handles redirection for unauthenticated users.
   useEffect(() => {
-    // This effect handles redirection for unauthenticated users.
+    // If loading is complete AND there is no user, redirect to login.
     if (!isUserLoading && !user) {
       router.push('/admin/login');
     }
   }, [user, isUserLoading, router]);
 
   // 1. Show a loader while we are determining the auth state.
+  //    This is the crucial first check.
   if (isUserLoading) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // 2. If loading is complete AND there is no user, the redirect is in progress.
-  //    Keep showing the loader to prevent a flash of the "Access Denied" page.
-  if (!user) {
-    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
+  // 2. If loading is complete AND there is a user, we can render the dashboard.
+  //    The dashboard content itself will handle permission checks.
+  if (user) {
+    return <AdminDashboardContent />;
   }
   
-  // 3. If we have a user, render the actual dashboard content which contains
-  //    its own internal permission checks.
-  return <AdminDashboardContent />;
+  // 3. If loading is complete AND there is no user, the redirect is in progress.
+  //    Return a loader to prevent a flash of the "Access Denied" page or other content.
+  return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
 }
-
-    
