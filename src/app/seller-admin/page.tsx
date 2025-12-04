@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle, FileDown } from 'lucide-react';
-import { getMenuBySellerId, MenuItem, dailySales, orders, users as allUsers } from '@/lib/placeholder-data';
+import { getMenuBySellerId, MenuItem, dailySales } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,7 +57,6 @@ import {
 } from "@/components/ui/select";
 import { useToast } from '@/hooks/use-toast';
 import { format, parseISO } from 'date-fns';
-import { MapView } from '@/components/map';
 
 const menuItemSchema = z.object({
   id: z.string().optional(),
@@ -120,7 +119,7 @@ export default function SellerAdminDashboard() {
     } else {
         // Add new item
         const newItem: MenuItemWithStatus = {
-            id: `new-item-${Date.now()}`,
+            id: `new-item-${Math.random()}`,
             ...values,
             image: `https://picsum.photos/seed/${Math.random()}/200/200`,
             status: 'Available',
@@ -195,35 +194,10 @@ export default function SellerAdminDashboard() {
   const filteredMenu = filterCategory === 'all' 
     ? menu 
     : menu.filter(item => item.category === filterCategory);
-  
-  // Logic for the map
-  const activeOrders = orders.filter(o => o.sellerId === SELLER_ID && o.status !== 'Delivered');
-  const activeDrivers = allUsers.filter(u => u.courseId === SELLER_ID && u.role === 'Driver' && u.status === 'active');
-  
-  const buyerMarkers = activeOrders.map(o => ({...o.buyerLocation, type: 'buyer' as const}));
-  
-  // In a real app, driver locations would come from a real-time database.
-  // Here, we'll use the driver locations from the orders they are assigned to, if available.
-  const driverMarkers = activeOrders.map(o => ({...o.driverLocation, type: 'driver' as const}));
-  
-  const allMarkers = [...buyerMarkers, ...driverMarkers];
-  const mapCenter = { lat: 36.5683, lng: -121.9496 }; // Pebble Beach
 
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
         <h1 className="text-3xl font-bold font-headline">Pebble Beach Dashboard</h1>
-
-        <Card className="shadow-lg">
-            <CardHeader>
-                <CardTitle>Live Course Map</CardTitle>
-                <CardDescription>Real-time locations of active drivers and open orders.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="h-[480px] w-full rounded-lg overflow-hidden">
-                    <MapView center={mapCenter} markers={allMarkers} zoom={13} />
-                </div>
-            </CardContent>
-        </Card>
 
       <Card className="shadow-lg">
         <CardHeader>
@@ -445,4 +419,5 @@ export default function SellerAdminDashboard() {
   );
 }
 
+    
     
