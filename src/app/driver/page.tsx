@@ -89,7 +89,7 @@ export default function DriverDashboard() {
                             </Button>
                         </CardHeader>
                         <CardContent>
-                            <div className="h-[640px] w-full rounded-lg overflow-hidden">
+                            <div className="h-[480px] w-full rounded-lg overflow-hidden">
                                 {mapCenter ? (
                                     <MapView center={mapCenter} markers={allMarkers} zoom={13} />
                                 ) : (
