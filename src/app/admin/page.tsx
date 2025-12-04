@@ -218,9 +218,7 @@ export default function AdminDashboard() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  const showLoading = isUserLoading || isAdminRoleLoading || noAdminsExist === null;
-
-  if (showLoading) {
+  if (isUserLoading) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
   
@@ -395,5 +393,3 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
-    
