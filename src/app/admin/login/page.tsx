@@ -22,11 +22,11 @@ export default function AdminLoginPage() {
   
   const [email, setEmail] = useState('admin@koop.com');
   const [password, setPassword] = useState('password');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false); // State for when login button is clicked
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // If the user is already logged in, redirect them to the admin dashboard.
+    // If the user is already logged in (and not loading), redirect them.
     if (!isUserLoading && user) {
         router.push('/admin');
     }
@@ -34,12 +34,11 @@ export default function AdminLoginPage() {
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setIsLoggingIn(true);
     setError(null);
 
     initiateEmailSignIn(auth, email, password, (loginError) => {
-      // This callback now handles login failures from the non-blocking call.
-      setIsLoading(false);
+      setIsLoggingIn(false);
       let errorMessage = "An unexpected error occurred. Please try again.";
       if (loginError) {
            if (loginError instanceof FirebaseError) {
@@ -59,39 +58,34 @@ export default function AdminLoginPage() {
           }
       }
       setError(errorMessage);
-      // We don't show a toast here because the redirect will happen on success,
-      // and the error message is displayed inline.
     });
 
-    // We can also use onAuthStateChanged to react to successful login.
-    // This is robust because it will trigger regardless of how login succeeds.
     const unsubscribe = onAuthStateChanged(auth, (loggedInUser) => {
         if (loggedInUser) {
             toast({ title: "Login Successful", description: "Redirecting to dashboard..." });
             router.push('/admin');
-            unsubscribe(); // Clean up listener
+            unsubscribe();
         }
     });
 
-    // Fallback timeout to ensure unsubscribe is called
     setTimeout(() => {
         unsubscribe();
         if(!auth.currentUser) {
-            setIsLoading(false);
-             if (!error) { // Only set a generic error if a specific one wasn't already set
-                setError("Login failed. Please check your credentials and try again.");
+            setIsLoggingIn(false);
+             if (!error) {
+                setError("Login timed out. Please check your connection and try again.");
             }
         }
     }, 5000); 
   };
   
-  // While actively authenticating after a button click, or if the initial user check is happening, show a loader.
-  // Or if the user object is present, it means we are about to redirect, so show a loader.
+  // Show a full-page loader ONLY if we are determining the initial auth state
+  // or if a logged-in user is being redirected.
   if (isUserLoading || user) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 
-  // Otherwise, show the login form.
+  // Once initial auth check is done and there's no user, show the login form.
   return (
     <div className="flex items-center justify-center min-h-[calc(100vh-8rem)] py-12">
       <Card className="w-full max-w-sm shadow-2xl">
@@ -111,7 +105,7 @@ export default function AdminLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                disabled={isLoading}
+                disabled={isLoggingIn}
               />
             </div>
             <div className="space-y-2">
@@ -122,12 +116,12 @@ export default function AdminLoginPage() {
                 required 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                disabled={isLoading}
+                disabled={isLoggingIn}
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            <Button type="submit" className="w-full" disabled={isLoggingIn}>
+              {isLoggingIn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Sign In
             </Button>
           </form>
