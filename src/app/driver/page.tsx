@@ -84,7 +84,6 @@ export default function DriverDashboard() {
                     <Card className="shadow-lg h-full">
                          <CardHeader>
                             <CardTitle>Order Locations</CardTitle>
-                            <CardDescription>Live map of your location and pending orders.</CardDescription>
                         </CardHeader>
                         <CardContent>
                             <div className="h-[640px] w-full rounded-lg overflow-hidden">
