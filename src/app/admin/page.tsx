@@ -119,7 +119,7 @@ export default function AdminDashboard() {
       });
     } else {
       const newSeller: Seller = {
-        id: sellers.length > 0 ? Math.max(...sellers.map(s => s.id)) + 1 : 1,
+        id: (sellers.length > 0 ? Math.max(...sellers.map(s => s.id)) : 0) + 1,
         name: values.name,
         location: {
           lat: values.lat,
