@@ -72,10 +72,10 @@ export default function DriverDashboard() {
     return (
         <div className="container mx-auto px-4 py-8">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4">
-                <h1 className="text-xl font-bold font-headline">Driver Dashboard</h1>
+                <h1 className="text-3xl font-bold font-headline">Driver Dashboard</h1>
                 <div className="flex items-center space-x-2">
                     <Switch id="active-status" checked={isActive} onCheckedChange={setIsActive} />
-                    <Label htmlFor="active-status" className="text-sm">{isActive ? 'Active' : 'Inactive'}</Label>
+                    <Label htmlFor="active-status" className="text-lg">{isActive ? 'Active' : 'Inactive'}</Label>
                 </div>
             </div>
 
