@@ -47,7 +47,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, doc, getDocs } from 'firebase/firestore';
 import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
@@ -109,19 +109,26 @@ export default function AdminDashboard() {
   const isKoopAdmin = adminRole !== null;
   
   useEffect(() => {
-    if (firestore && user) { // Only check if we have a logged in user
+    // This effect handles redirection for unauthenticated users.
+    if (!isUserLoading && !user) {
+      router.push('/admin/login');
+    }
+  }, [user, isUserLoading, router]);
+  
+  useEffect(() => {
+    // This effect checks if any admins exist to handle the "first admin" case.
+    // It only runs if the user is authenticated.
+    if (firestore && user) { 
       const allAdminsRef = collection(firestore, 'roles_koop_admin');
       getDocs(allAdminsRef).then(snapshot => {
         setNoAdminsExist(snapshot.empty);
       }).catch(err => {
-        // If we get a permission error, it means we are not an admin and admins DO exist.
-        // We can infer that `noAdminsExist` is false.
         if (err.code === 'permission-denied') {
           setNoAdminsExist(false);
         }
       });
     } else if (!isUserLoading && !user) {
-        setNoAdminsExist(null); // Reset when user logs out
+        setNoAdminsExist(null); 
     }
   }, [firestore, user, isUserLoading]);
 
@@ -139,13 +146,6 @@ export default function AdminDashboard() {
     resolver: zodResolver(adminSchema),
     defaultValues: { uid: "", email: "", firstName: "", lastName: "" },
   });
-  
-  useEffect(() => {
-    if (!isUserLoading && !user) {
-      router.push('/admin/login');
-      return;
-    }
-  }, [user, isUserLoading, router]);
 
   const sellerForm = useForm<z.infer<typeof sellerSchema>>({
     resolver: zodResolver(sellerSchema),
@@ -218,10 +218,19 @@ export default function AdminDashboard() {
     toast({ title: `Admin Status Updated`, description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.` });
   }
 
-  if (isUserLoading) {
+  // Primary loading gate: wait for auth status to be resolved.
+  // If not logged in, the useEffect above will trigger a redirect.
+  if (isUserLoading || !user) {
     return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
   
+  // Secondary loading gate: wait for the admin role check to complete.
+  const isCheckingPermissions = isAdminRoleLoading || noAdminsExist === null;
+  if (isCheckingPermissions) {
+      return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
+  }
+
+  // After all loading, check for permissions.
   if (!isKoopAdmin && !noAdminsExist) {
     return <div className="container mx-auto px-4 py-8 text-center"><p>Access Denied. You are not authorized to view this page.</p></div>;
   }
@@ -393,3 +402,5 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+    
