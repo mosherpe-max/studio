@@ -47,8 +47,8 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc } from 'firebase/firestore';
-import { addDocumentNonBlocking, deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 // New schema for Koop Admins
 const adminSchema = z.object({
@@ -98,7 +98,14 @@ export default function AdminDashboard() {
   const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null);
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
 
-  const adminRolesRef = useMemoFirebase(() => firestore ? collection(firestore, 'roles_koop_admin') : null, [firestore]);
+  const adminRolesRef = useMemoFirebase(() => {
+    // Only create the collection reference if the user is an admin
+    if (firestore && isKoopAdmin) {
+      return collection(firestore, 'roles_koop_admin');
+    }
+    return null;
+  }, [firestore, isKoopAdmin]);
+
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesRef);
 
   const adminForm = useForm<z.infer<typeof adminSchema>>({
@@ -167,8 +174,9 @@ export default function AdminDashboard() {
   }
   
   function onAdminSubmit(values: z.infer<typeof adminSchema>) {
-    if (!adminRolesRef) return;
-    const newAdminRef = doc(adminRolesRef, values.uid);
+    if (!firestore) return;
+    // We need to get a new reference here because adminRolesRef might be null
+    const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
     const adminData = {
         id: values.uid,
         username: values.email.split('@')[0],
@@ -358,3 +366,5 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+    
