@@ -16,8 +16,19 @@ const OrderTime = ({ createdAt }: { createdAt: string }) => {
     const [relativeTime, setRelativeTime] = useState('');
 
     useEffect(() => {
-        setRelativeTime(formatDistanceToNow(new Date(createdAt), { addSuffix: true }));
+        const calculateRelativeTime = () => {
+            setRelativeTime(formatDistanceToNow(new Date(createdAt), { addSuffix: true }));
+        };
+        
+        calculateRelativeTime();
+        const intervalId = setInterval(calculateRelativeTime, 60000);
+
+        return () => clearInterval(intervalId);
     }, [createdAt]);
+
+    if (!relativeTime) {
+        return null;
+    }
 
     return (
         <span className="text-sm font-normal text-muted-foreground">
@@ -38,7 +49,7 @@ export default function DriverDashboard() {
     return (
         <div className="container mx-auto px-4 py-8">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4">
-                <h1 className="text-3xl font-bold font-headline">Driver Dashboard</h1>
+                <h1 className="text-xl font-bold font-headline">Driver Dashboard</h1>
                 <div className="flex items-center space-x-2">
                     <Switch id="active-status" checked={isActive} onCheckedChange={setIsActive} />
                     <Label htmlFor="active-status" className="text-lg">{isActive ? 'Active' : 'Inactive'}</Label>
