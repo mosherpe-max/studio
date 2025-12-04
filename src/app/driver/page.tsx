@@ -82,8 +82,11 @@ export default function DriverDashboard() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-2">
                     <Card className="shadow-lg h-full">
-                         <CardHeader>
+                         <CardHeader className="flex flex-row items-center justify-between">
                             <CardTitle>Order Locations</CardTitle>
+                            <Button asChild variant="secondary" size="sm">
+                                <a href="#active-orders">View {orders.length} Active Orders</a>
+                            </Button>
                         </CardHeader>
                         <CardContent>
                             <div className="h-[640px] w-full rounded-lg overflow-hidden">
@@ -100,7 +103,7 @@ export default function DriverDashboard() {
                     </Card>
                 </div>
 
-                <div className="lg:col-span-1">
+                <div className="lg:col-span-1" id="active-orders">
                     <Card className="shadow-lg">
                         <CardHeader>
                             <CardTitle>Active Orders ({orders.length})</CardTitle>
