@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { KoopLogo } from '@/components/icons';
-import { useAuth, initiateEmailSignIn } from '@/firebase';
+import { useAuth, initiateEmailSignIn, useUser } from '@/firebase';
 import { FirebaseError } from 'firebase/app';
 import { Loader2 } from 'lucide-react';
 
@@ -16,49 +16,64 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const { toast } = useToast();
   const auth = useAuth();
+  const { user, isUserLoading } = useUser();
   
   const [email, setEmail] = useState('admin@koop.com');
   const [password, setPassword] = useState('password');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isUserLoading && user) {
+        router.push('/admin');
+    }
+  }, [user, isUserLoading, router])
 
-  const handleLogin = async (e: React.FormEvent) => {
+
+  const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
-    try {
-        await initiateEmailSignIn(auth, email, password);
-        toast({
-            title: "Login Successful",
-            description: "Redirecting to the admin dashboard.",
-        });
-        router.push('/admin');
-    } catch (e: any) {
-        setIsLoading(false);
-        let errorMessage = "An unexpected error occurred. Please try again.";
-        if (e instanceof FirebaseError) {
-            switch (e.code) {
-                case 'auth/user-not-found':
-                case 'auth/wrong-password':
-                    errorMessage = "Invalid email or password.";
-                    break;
-                case 'auth/invalid-email':
-                    errorMessage = "Please enter a valid email address.";
-                    break;
-                default:
-                    errorMessage = "Login failed. Please check your credentials.";
-                    break;
+
+    // The onAuthStateChanged listener in the useUser hook will handle success.
+    // We only need to handle errors here.
+    auth.onAuthStateChanged(
+        (user) => {
+            // This is handled by the main provider now.
+        },
+        (error) => {
+            setIsLoading(false);
+            let errorMessage = "An unexpected error occurred. Please try again.";
+            if (error instanceof FirebaseError) {
+                switch (error.code) {
+                    case 'auth/user-not-found':
+                    case 'auth/wrong-password':
+                    case 'auth/invalid-credential':
+                        errorMessage = "Invalid email or password.";
+                        break;
+                    case 'auth/invalid-email':
+                        errorMessage = "Please enter a valid email address.";
+                        break;
+                    default:
+                        errorMessage = "Login failed. Please check your credentials.";
+                        break;
+                }
             }
+            setError(errorMessage);
+            toast({
+                title: "Login Failed",
+                description: errorMessage,
+                variant: "destructive"
+            });
         }
-        setError(errorMessage);
-        toast({
-            title: "Login Failed",
-            description: errorMessage,
-            variant: "destructive"
-        })
-    }
+    );
+
+    initiateEmailSignIn(auth, email, password);
   };
+
+  if (isUserLoading || user) {
+    return <div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
+  }
 
   return (
     <div className="flex items-center justify-center min-h-[calc(100vh-8rem)] py-12">
