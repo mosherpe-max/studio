@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from 'react';
-import { useForm } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
@@ -119,7 +119,7 @@ export default function AdminDashboard() {
       });
     } else {
       const newSeller: Seller = {
-        id: Math.floor(Date.now() / 1000), // simple numeric id
+        id: sellers.length > 0 ? Math.max(...sellers.map(s => s.id)) + 1 : 1,
         name: values.name,
         location: {
           lat: values.lat,
@@ -497,3 +497,5 @@ export default function AdminDashboard() {
   );
 }
   
+
+    

@@ -137,7 +137,7 @@ export default function HomePage() {
               Equip your beverage carts with Koop to increase order volume, optimize routes, and manage your menu with ease. Our seller dashboard provides all the tools you need to succeed.
             </p>
              <Button size="lg" asChild style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-foreground)' }}>
-              <Link href="/seller-admin/login">
+              <Link href="/seller-admin">
                 Explore the Seller Dashboard
                 <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
@@ -148,5 +148,7 @@ export default function HomePage() {
     </div>
   );
 }
+
+    
 
     
