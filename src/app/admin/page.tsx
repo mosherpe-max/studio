@@ -72,7 +72,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
@@ -117,6 +117,7 @@ function AdminDashboardContent() {
   const { toast } = useToast();
 
   const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null);
+  const [isFirstAdminFlow, setIsFirstAdminFlow] = useState(false);
   
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
   const [users, setUsers] = useState<User[]>(initialUsers);
@@ -128,10 +129,21 @@ function AdminDashboardContent() {
   useEffect(() => {
     async function checkAdminStatus() {
       if (user && firestore) {
+        // 1. Check if the current user is an admin.
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
         try {
           const docSnap = await getDoc(adminDocRef);
-          setIsKoopAdmin(docSnap.exists());
+          const isAdmin = docSnap.exists();
+          setIsKoopAdmin(isAdmin);
+
+          // 2. If they are NOT an admin, check if the roles collection is empty to trigger the "first admin" flow.
+          if (!isAdmin) {
+            const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+            const collectionSnap = await getDocs(rolesCollectionRef);
+            if (collectionSnap.empty) {
+              setIsFirstAdminFlow(true);
+            }
+          }
         } catch (error) {
           console.error('Error checking admin status:', error);
           setIsKoopAdmin(false);
@@ -143,14 +155,15 @@ function AdminDashboardContent() {
     checkAdminStatus();
   }, [user, firestore]);
 
-  const adminRolesRef = useMemoFirebase(() => {
-    if (firestore) { // We can fetch this regardless of admin status to check if it's empty
+  const adminRolesQuery = useMemoFirebase(() => {
+    // Only fetch the list of admins if the user is confirmed to be an admin.
+    if (firestore && isKoopAdmin) { 
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
-  }, [firestore]);
+  }, [firestore, isKoopAdmin]);
 
-  const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesRef);
+  const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
 
   const adminForm = useForm<z.infer<typeof adminSchema>>({
     resolver: zodResolver(adminSchema),
@@ -175,7 +188,7 @@ function AdminDashboardContent() {
 
   // Pre-fill the form when the "Add First Admin" dialog opens
   useEffect(() => {
-    if (isKoopAdminDialogOpen && user && koopAdmins?.length === 0) {
+    if (isKoopAdminDialogOpen && user && isFirstAdminFlow) {
       adminForm.reset({
         uid: user.uid,
         email: user.email || '',
@@ -185,7 +198,7 @@ function AdminDashboardContent() {
     } else if (!isKoopAdminDialogOpen) {
       adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
     }
-  }, [isKoopAdminDialogOpen, user, koopAdmins, adminForm]);
+  }, [isKoopAdminDialogOpen, user, isFirstAdminFlow, adminForm]);
 
   function openEditSellerDialog(seller: Seller) {
     setEditingSeller(seller);
@@ -271,8 +284,11 @@ function AdminDashboardContent() {
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
     // After creating the first admin, we should re-check their status
-    if (koopAdmins?.length === 0) {
-      setTimeout(() => setIsKoopAdmin(true), 1000); // Give Firestore a moment to catch up
+    if (isFirstAdminFlow) {
+      setTimeout(() => {
+        setIsKoopAdmin(true)
+        setIsFirstAdminFlow(false);
+      }, 1500); // Give Firestore a moment to catch up
     }
   }
 
@@ -288,7 +304,7 @@ function AdminDashboardContent() {
   }
 
   // === RENDER LOGIC ===
-  if (isKoopAdmin === null || isAdminRolesLoading) {
+  if (isKoopAdmin === null) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -297,8 +313,8 @@ function AdminDashboardContent() {
     );
   }
 
-  // Special case: Logged in, but no admins exist yet. Prompt to create the first one.
-  if (!isKoopAdmin && !isAdminRolesLoading && koopAdmins?.length === 0) {
+  // Special case: Logged in, no admins exist yet. Prompt to create the first one.
+  if (isFirstAdminFlow) {
     return (
       <div className="container mx-auto px-4 py-8 text-center">
         <Card className="mx-auto max-w-lg">
@@ -604,7 +620,7 @@ function AdminDashboardContent() {
                       colSpan={5}
                       className="py-8 text-center text-muted-foreground"
                     >
-                     An error occurred, or no administrators were found.
+                     No administrators found. Add one to get started.
                     </TableCell>
                   </TableRow>
                 )}
@@ -946,11 +962,10 @@ export default function AdminDashboard() {
     return <AdminDashboardContent />;
   }
 
+  // This will be shown briefly while redirecting.
   return (
     <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
     </div>
   );
 }
-
-    
