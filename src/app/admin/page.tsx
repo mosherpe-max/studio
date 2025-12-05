@@ -141,6 +141,8 @@ function AdminDashboardContent() {
           setIsKoopAdmin(false);
         }
       } else {
+        // If there's no user, they are not an admin.
+        // This case is defensive, as the parent should already redirect.
         setIsKoopAdmin(false);
       }
     }
@@ -295,6 +297,7 @@ function AdminDashboardContent() {
           </CardHeader>
           <CardContent>
             <p>You are not authorized to view this page.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Ensure your user ID has been added as a Koop Admin.</p>
           </CardContent>
         </Card>
       </div>
@@ -832,13 +835,11 @@ export default function AdminDashboard() {
     return <AdminDashboardContent />;
   }
 
-  // If there's no user and we're about to redirect, you can show a loader
-  // or null to prevent any flicker of content.
+  // If there's no user and we're about to redirect, show a loader
+  // to prevent any flicker of content.
   return (
     <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
     </div>
   );
 }
-
-    
