@@ -27,6 +27,7 @@ import {
   Loader2,
   ShieldCheck,
   ShieldOff,
+  UserPlus,
 } from 'lucide-react';
 import {
   sellers as initialSellers,
@@ -110,10 +111,6 @@ const userSchema = z.object({
 
 type UserWithCourse = User & { courseName: string };
 
-// ====================================================================
-// 1. Child Component for Admin-Only Content
-// This component assumes a user is authenticated and checks their permissions.
-// ====================================================================
 function AdminDashboardContent() {
   const { user } = useUser();
   const firestore = useFirestore();
@@ -128,7 +125,6 @@ function AdminDashboardContent() {
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
 
 
-  // Check admin status when the component mounts
   useEffect(() => {
     async function checkAdminStatus() {
       if (user && firestore) {
@@ -141,21 +137,18 @@ function AdminDashboardContent() {
           setIsKoopAdmin(false);
         }
       } else {
-        // If there's no user, they are not an admin.
-        // This case is defensive, as the parent should already redirect.
         setIsKoopAdmin(false);
       }
     }
     checkAdminStatus();
   }, [user, firestore]);
 
-  // Fetch admin roles only if the user is confirmed to be an admin
   const adminRolesRef = useMemoFirebase(() => {
-    if (firestore && isKoopAdmin === true) {
+    if (firestore) { // We can fetch this regardless of admin status to check if it's empty
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
-  }, [firestore, isKoopAdmin]);
+  }, [firestore]);
 
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesRef);
 
@@ -179,6 +172,20 @@ function AdminDashboardContent() {
       lastName: '',
     },
   });
+
+  // Pre-fill the form when the "Add First Admin" dialog opens
+  useEffect(() => {
+    if (isKoopAdminDialogOpen && user && koopAdmins?.length === 0) {
+      adminForm.reset({
+        uid: user.uid,
+        email: user.email || '',
+        firstName: '',
+        lastName: '',
+      });
+    } else if (!isKoopAdminDialogOpen) {
+      adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
+    }
+  }, [isKoopAdminDialogOpen, user, koopAdmins, adminForm]);
 
   function openEditSellerDialog(seller: Seller) {
     setEditingSeller(seller);
@@ -263,6 +270,10 @@ function AdminDashboardContent() {
     });
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
+    // After creating the first admin, we should re-check their status
+    if (koopAdmins?.length === 0) {
+      setTimeout(() => setIsKoopAdmin(true), 1000); // Give Firestore a moment to catch up
+    }
   }
 
   function toggleAdminStatus(admin: KoopAdmin) {
@@ -277,8 +288,7 @@ function AdminDashboardContent() {
   }
 
   // === RENDER LOGIC ===
-  // 1. Show loader while checking admin status
-  if (isKoopAdmin === null) {
+  if (isKoopAdmin === null || isAdminRolesLoading) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -287,7 +297,116 @@ function AdminDashboardContent() {
     );
   }
 
-  // 2. Show "Access Denied" if not an admin
+  // Special case: Logged in, but no admins exist yet. Prompt to create the first one.
+  if (!isKoopAdmin && !isAdminRolesLoading && koopAdmins?.length === 0) {
+    return (
+      <div className="container mx-auto px-4 py-8 text-center">
+        <Card className="mx-auto max-w-lg">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-center gap-2">
+              <UserPlus className="h-8 w-8 text-primary" />
+              Create the First Administrator
+            </CardTitle>
+            <CardDescription>
+              The system is ready, but there are no administrators yet. As the first logged-in user, you can add yourself as the initial admin.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Dialog
+              open={isKoopAdminDialogOpen}
+              onOpenChange={setIsKoopAdminDialogOpen}
+            >
+              <DialogTrigger asChild>
+                <Button size="lg">Get Started</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Add First Koop Admin</DialogTitle>
+                  <DialogDescription>
+                    Your User ID and email are pre-filled. Just add your name to become the first administrator.
+                  </DialogDescription>
+                </DialogHeader>
+                <Form {...adminForm}>
+                  <form
+                    onSubmit={adminForm.handleSubmit(onAdminSubmit)}
+                    className="space-y-4 py-4"
+                  >
+                    <FormField
+                      control={adminForm.control}
+                      name="uid"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Firebase UID</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="Your unique Firebase ID"
+                              {...field}
+                              disabled
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={adminForm.control}
+                      name="email"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Email</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="email"
+                              placeholder="Your email address"
+                              {...field}
+                              disabled
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={adminForm.control}
+                        name="firstName"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>First Name</FormLabel>
+                            <FormControl>
+                              <Input placeholder="Jane" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={adminForm.control}
+                        name="lastName"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Last Name</FormLabel>
+                            <FormControl>
+                              <Input placeholder="Doe" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                    <DialogFooter>
+                      <Button type="submit">Create First Admin</Button>
+                    </DialogFooter>
+                  </form>
+                </Form>
+              </DialogContent>
+            </Dialog>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+  
   if (isKoopAdmin === false) {
     return (
       <div className="container mx-auto px-4 py-8 text-center">
@@ -297,14 +416,14 @@ function AdminDashboardContent() {
           </CardHeader>
           <CardContent>
             <p>You are not authorized to view this page.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Ensure your user ID has been added as a Koop Admin.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Please contact a system administrator to request access.</p>
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  // 3. Show the full dashboard if user is an admin
+  // Main dashboard for confirmed admins
   const usersWithCourseNames: UserWithCourse[] = users
     .map((user) => {
       const seller = sellers.find((s) => s.id === user.courseId);
@@ -447,7 +566,7 @@ function AdminDashboardContent() {
                       </TableCell>
                       <TableCell>{admin.email}</TableCell>
                       <TableCell>
-                        <code>{admin.id}</code>
+                        <code className='text-xs'>{admin.id}</code>
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -465,6 +584,7 @@ function AdminDashboardContent() {
                           variant="ghost"
                           size="icon"
                           onClick={() => toggleAdminStatus(admin)}
+                          disabled={admin.id === user?.uid}
                         >
                           {admin.isActive ? (
                             <ShieldOff className="h-4 w-4 text-red-600" />
@@ -484,8 +604,7 @@ function AdminDashboardContent() {
                       colSpan={5}
                       className="py-8 text-center text-muted-foreground"
                     >
-                      No administrators found. Click "Add Koop Admin" to
-                      create one.
+                     An error occurred, or no administrators were found.
                     </TableCell>
                   </TableRow>
                 )}
@@ -805,22 +924,16 @@ function AdminDashboardContent() {
   );
 }
 
-// ====================================================================
-// 2. Parent Component (Page) to handle Authentication Flow
-// This is the main export for the page. It handles auth state and redirection.
-// ====================================================================
 export default function AdminDashboard() {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
 
   useEffect(() => {
-    // If auth is done loading and there's no user, redirect to login.
     if (!isUserLoading && !user) {
       router.push('/admin/login');
     }
   }, [user, isUserLoading, router]);
 
-  // While checking auth state, show a full-page loader.
   if (isUserLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -829,17 +942,15 @@ export default function AdminDashboard() {
     );
   }
 
-  // If a user is logged in, render the content component that will
-  // then check for permissions.
   if (user) {
     return <AdminDashboardContent />;
   }
 
-  // If there's no user and we're about to redirect, show a loader
-  // to prevent any flicker of content.
   return (
     <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
     </div>
   );
 }
+
+    
