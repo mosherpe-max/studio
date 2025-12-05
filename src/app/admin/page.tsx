@@ -70,7 +70,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, FirestorePermissionError, errorEmitter } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import {
@@ -129,14 +129,12 @@ function AdminDashboardContent() {
   useEffect(() => {
     async function checkAdminStatus() {
       if (user && firestore) {
-        // 1. Check if the current user is an admin.
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
         try {
           const docSnap = await getDoc(adminDocRef);
           const isAdmin = docSnap.exists();
           setIsKoopAdmin(isAdmin);
 
-          // 2. If they are NOT an admin, check if the roles collection is empty to trigger the "first admin" flow.
           if (!isAdmin) {
             const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
             const collectionSnap = await getDocs(rolesCollectionRef);
@@ -145,8 +143,12 @@ function AdminDashboardContent() {
             }
           }
         } catch (error) {
-          console.error('Error checking admin status:', error);
-          setIsKoopAdmin(false);
+            const permissionError = new FirestorePermissionError({
+                path: adminDocRef.path,
+                operation: 'get',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+            setIsKoopAdmin(false);
         }
       } else {
         setIsKoopAdmin(false);
@@ -156,7 +158,6 @@ function AdminDashboardContent() {
   }, [user, firestore]);
 
   const adminRolesQuery = useMemoFirebase(() => {
-    // Only fetch the list of admins if the user is confirmed to be an admin.
     if (firestore && isKoopAdmin) { 
       return collection(firestore, 'roles_koop_admin');
     }
@@ -186,7 +187,6 @@ function AdminDashboardContent() {
     },
   });
 
-  // Pre-fill the form when the "Add First Admin" dialog opens
   useEffect(() => {
     if (isKoopAdminDialogOpen && user && isFirstAdminFlow) {
       adminForm.reset({
@@ -283,12 +283,11 @@ function AdminDashboardContent() {
     });
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
-    // After creating the first admin, we should re-check their status
     if (isFirstAdminFlow) {
       setTimeout(() => {
         setIsKoopAdmin(true)
         setIsFirstAdminFlow(false);
-      }, 1500); // Give Firestore a moment to catch up
+      }, 1500); 
     }
   }
 
@@ -303,7 +302,6 @@ function AdminDashboardContent() {
     });
   }
 
-  // === RENDER LOGIC ===
   if (isKoopAdmin === null) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -313,7 +311,6 @@ function AdminDashboardContent() {
     );
   }
 
-  // Special case: Logged in, no admins exist yet. Prompt to create the first one.
   if (isFirstAdminFlow) {
     return (
       <div className="container mx-auto px-4 py-8 text-center">
@@ -333,7 +330,7 @@ function AdminDashboardContent() {
               onOpenChange={setIsKoopAdminDialogOpen}
             >
               <DialogTrigger asChild>
-                <Button size="lg">Get Started</Button>
+                <Button size="lg" onClick={() => setIsKoopAdminDialogOpen(true)}>Get Started</Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
@@ -439,7 +436,6 @@ function AdminDashboardContent() {
     );
   }
 
-  // Main dashboard for confirmed admins
   const usersWithCourseNames: UserWithCourse[] = users
     .map((user) => {
       const seller = sellers.find((s) => s.id === user.courseId);
@@ -962,10 +958,11 @@ export default function AdminDashboard() {
     return <AdminDashboardContent />;
   }
 
-  // This will be shown briefly while redirecting.
   return (
     <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
     </div>
   );
 }
+
+    
