@@ -158,7 +158,7 @@ function AdminDashboardContent() {
   }, [user, firestore]);
 
   const adminRolesQuery = useMemoFirebase(() => {
-    if (firestore && isKoopAdmin) { 
+    if (firestore && isKoopAdmin) {
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
@@ -838,7 +838,7 @@ function AdminDashboardContent() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a role" />
-                            </SelectTrigger>
+                            </Trigger>
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="Driver">Driver</SelectItem>
@@ -964,5 +964,3 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
-    
