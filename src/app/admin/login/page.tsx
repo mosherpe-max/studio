@@ -31,7 +31,7 @@ export default function AdminLoginPage() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Redirect if user is already logged in
+  // If a user is already logged in, redirect them away from the login page.
   useEffect(() => {
     if (!isUserLoading && user) {
       router.push('/admin');
@@ -49,7 +49,8 @@ export default function AdminLoginPage() {
         title: 'Login Successful',
         description: 'Redirecting to dashboard...',
       });
-      // The useEffect will handle the redirect
+      // On successful login, immediately redirect to the admin dashboard.
+      router.push('/admin');
     } catch (loginError: unknown) {
       let errorMessage = 'An unexpected error occurred. Please try again.';
       if (loginError instanceof FirebaseError) {
@@ -63,7 +64,7 @@ export default function AdminLoginPage() {
             errorMessage = 'Please enter a valid email address.';
             break;
           default:
-            errorMessage = 'Login failed. Please check your credentials.';
+            errorMessage = 'Login failed. Please check your credentials and try again.';
             break;
         }
       }
