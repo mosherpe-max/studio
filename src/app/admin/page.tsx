@@ -72,7 +72,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, limit } from 'firebase/firestore';
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
@@ -112,12 +112,11 @@ const userSchema = z.object({
 type UserWithCourse = User & { courseName: string };
 
 function AdminDashboardContent() {
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
 
-  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(true); 
-  const [isFirstAdminFlow, setIsFirstAdminFlow] = useState(false);
+  const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
   
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
   const [users, setUsers] = useState<User[]>(initialUsers);
@@ -128,56 +127,47 @@ function AdminDashboardContent() {
 
   useEffect(() => {
     async function checkAdminStatus() {
-      // Temporarily bypassed for setup
-      if (isKoopAdmin) return;
-
-      if (user && firestore) {
+      if (isUserLoading) return; // Wait for auth to be ready
+      if (!user || !firestore) {
+        setAuthStatus('no-admin');
+        return;
+      }
+      
+      try {
+        // Step 1: Check if the current user is an admin.
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-        const docSnap = await getDoc(adminDocRef).catch(() => null);
+        const docSnap = await getDoc(adminDocRef);
 
-        const isAdmin = docSnap?.exists() ?? false;
-        setIsKoopAdmin(isAdmin);
+        if (docSnap.exists()) {
+          setAuthStatus('admin');
+        } else {
+          // Step 2: If not an admin, check if any admins exist at all.
+          const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+          const q = query(rolesCollectionRef, limit(1));
+          const collectionSnap = await getDocs(q);
 
-        if (!isAdmin) {
-          try {
-            const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
-            const collectionSnap = await getDocs(rolesCollectionRef);
-            if (collectionSnap.empty) {
-              setIsFirstAdminFlow(true);
-            }
-          } catch (listError) {
-            setIsKoopAdmin(false);
+          if (collectionSnap.empty) {
+            setAuthStatus('first-admin'); // No admins exist, trigger first admin setup
+          } else {
+            setAuthStatus('no-admin'); // Admins exist, but this user is not one
           }
         }
-      } else if (!user && isKoopAdmin !== true) { // Also check if we aren't bypassing auth
-        // When no user is logged in, we check for the first admin flow.
-        if (firestore) {
-          try {
-            const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
-            const collectionSnap = await getDocs(rolesCollectionRef);
-            if (collectionSnap.empty) {
-              setIsFirstAdminFlow(true);
-            } else {
-              setIsKoopAdmin(false);
-            }
-          } catch (listError) {
-            setIsKoopAdmin(false);
-          }
-        }
+      } catch (error) {
+        // A 'permission-denied' on getDocs() can also indicate a no-admin status if rules are strict.
+        console.error("Permission check failed, assuming non-admin:", error);
+        setAuthStatus('no-admin');
       }
     }
-    // Only run the check if we are not explicitly bypassing the auth
-    if (isKoopAdmin !== true) {
-      checkAdminStatus();
-    }
-  }, [user, firestore, isKoopAdmin]);
+    checkAdminStatus();
+  }, [user, firestore, isUserLoading]);
 
   const adminRolesQuery = useMemoFirebase(() => {
-    if (firestore && (isKoopAdmin || isFirstAdminFlow)) { // Allow query if it's the first admin setup
+    // Only attempt to fetch the collection if the user is confirmed to be an admin.
+    if (firestore && authStatus === 'admin') {
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
-  }, [firestore, isKoopAdmin, isFirstAdminFlow]);
+  }, [firestore, authStatus]);
 
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
 
@@ -203,7 +193,7 @@ function AdminDashboardContent() {
   });
 
   useEffect(() => {
-    if (isKoopAdminDialogOpen && user && isFirstAdminFlow) {
+    if (isKoopAdminDialogOpen && user && authStatus === 'first-admin') {
       adminForm.reset({
         uid: user.uid,
         email: user.email || '',
@@ -213,7 +203,7 @@ function AdminDashboardContent() {
     } else if (!isKoopAdminDialogOpen) {
       adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
     }
-  }, [isKoopAdminDialogOpen, user, isFirstAdminFlow, adminForm]);
+  }, [isKoopAdminDialogOpen, user, authStatus, adminForm]);
 
   function openEditSellerDialog(seller: Seller) {
     setEditingSeller(seller);
@@ -298,10 +288,9 @@ function AdminDashboardContent() {
     });
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
-    if (isFirstAdminFlow) {
+    if (authStatus === 'first-admin') {
       setTimeout(() => {
-        setIsKoopAdmin(true)
-        setIsFirstAdminFlow(false);
+        setAuthStatus('admin');
       }, 1500); 
     }
   }
@@ -317,7 +306,7 @@ function AdminDashboardContent() {
     });
   }
 
-  if (isKoopAdmin === null && !isFirstAdminFlow) {
+  if (authStatus === 'loading') {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -326,7 +315,7 @@ function AdminDashboardContent() {
     );
   }
 
-  if (isFirstAdminFlow) {
+  if (authStatus === 'first-admin') {
     return (
       <div className="container mx-auto px-4 py-8 text-center">
         <Card className="mx-auto max-w-lg">
@@ -336,7 +325,7 @@ function AdminDashboardContent() {
               Create the First Administrator
             </CardTitle>
             <CardDescription>
-              The system is ready, but there are no administrators yet. Create the initial admin account by providing a Firebase User ID.
+              The system is ready, but there are no administrators yet. Create the initial admin account. If you are logged in, your details may be pre-filled.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -433,7 +422,7 @@ function AdminDashboardContent() {
     );
   }
   
-  if (isKoopAdmin === false && !isFirstAdminFlow) {
+  if (authStatus === 'no-admin') {
     return (
       <div className="container mx-auto px-4 py-8 text-center">
         <Card className="mx-auto max-w-md">
@@ -452,6 +441,7 @@ function AdminDashboardContent() {
     );
   }
 
+  // This will only be reached if authStatus is 'admin'
   const usersWithCourseNames: UserWithCourse[] = users
     .map((user) => {
       const seller = sellers.find((s) => s.id === user.courseId);
@@ -952,12 +942,9 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
-  const router = useRouter();
   const { isUserLoading, user } = useUser();
 
-  // This check is now simplified as the main logic is within AdminDashboardContent
-  // which handles the "isKoopAdmin" state, including the temporary bypass.
-  if (isUserLoading && !true) { // temporarily disabled
+  if (isUserLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -965,7 +952,9 @@ export default function AdminDashboard() {
     );
   }
 
-  // Render the content directly. The content component itself will handle
-  // the logic for access denied or showing the dashboard.
+  // The AdminDashboardContent component now handles all auth logic internally.
+  // We just need to ensure the user object is available for it to consume.
   return <AdminDashboardContent />;
 }
+
+    
