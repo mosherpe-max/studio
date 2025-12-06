@@ -854,7 +854,7 @@ function AdminDashboardContent() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a role" />
-                            </Trigger>
+                            </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="Driver">Driver</SelectItem>
