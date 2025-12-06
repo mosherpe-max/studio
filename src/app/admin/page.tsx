@@ -441,11 +441,11 @@ function AdminDashboardContent() {
       const seller = sellers.find((s) => s.id === user.courseId);
       return { ...user, courseName: seller?.name || 'Unknown Course' };
     })
-    .sort(
-      (a, b) =>
-        a.courseName.localeCompare(b.courseName) ||
-        a.lastName.localeCompare(b.lastName)
-    );
+    .sort((a, b) => {
+      const courseCompare = a.courseName.localeCompare(b.courseName);
+      if (courseCompare !== 0) return courseCompare;
+      return a.lastName.localeCompare(b.lastName);
+    });
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -838,7 +838,7 @@ function AdminDashboardContent() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a role" />
-                            </Trigger>
+                            </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="Driver">Driver</SelectItem>
@@ -964,3 +964,5 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+    
