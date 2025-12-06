@@ -81,8 +81,8 @@ service cloud.firestore {
     /**
      * @description Manages documents that grant global Koop Admin privileges.
      * @path /roles_koop_admin/{uid}
+     * @allow (get) An authenticated user reads their own admin document to check status.
      * @allow (get) An existing Koop Admin reads another admin's document.
-     * @allow (get) A non-admin user checks for the existence of their own role document.
      * @allow (list) An existing Koop Admin lists all admin documents to manage roles.
      * @allow (list) Any authenticated user can check if the collection is empty.
      * @allow (create) An existing Koop Admin adds a new user as an admin.
@@ -93,7 +93,7 @@ service cloud.firestore {
      * @principle Enforces Role-Based Access Control (RBAC) where only existing admins can manage the list of administrators.
      */
     match /roles_koop_admin/{uid} {
-      allow get: if isSignedIn(); // Any signed-in user can check their own or others' admin status
+      allow get: if isOwner(uid) || isKoopAdmin(); // Allow a user to check their own status, or an admin to check any status.
       allow list: if isKoopAdmin() || noAdminsExist(); // Allow listing if you're an admin OR if no admins exist yet
       allow create: if (isKoopAdmin() || noAdminsExist()) && hasValidAdminIdOnCreate(uid);
       allow update: if isKoopAdmin() && resource != null && isAdminIdImmutable();
