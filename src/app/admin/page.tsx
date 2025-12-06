@@ -150,7 +150,7 @@ function AdminDashboardContent() {
             errorEmitter.emit('permission-error', permissionError);
             setIsKoopAdmin(false);
         }
-      } else {
+      } else if (!user) {
         setIsKoopAdmin(false);
       }
     }

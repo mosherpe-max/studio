@@ -53,7 +53,10 @@ service cloud.firestore {
      * This is used to allow the creation of the very first admin account.
      */
     function noAdminsExist() {
-        return !exists(/databases/$(database)/documents/roles_koop_admin);
+      // Check if the collection size is 0. Note: This check is illustrative for rules logic.
+      // A direct `size()` on a collection isn't available in rules, so we check for non-existence of the collection path.
+      // A more robust way in production might involve a metadata document.
+      return get(/databases/$(database)/documents/roles_koop_admin).size() == 0;
     }
 
     /**
@@ -84,20 +87,19 @@ service cloud.firestore {
      * @allow (get) An authenticated user reads their own admin document to check status.
      * @allow (get) An existing Koop Admin reads another admin's document.
      * @allow (list) An existing Koop Admin lists all admin documents to manage roles.
-     * @allow (list) Any authenticated user can check if the collection is empty.
      * @allow (create) An existing Koop Admin adds a new user as an admin.
      * @allow (create) An authenticated user creates the *first* admin document.
      * @deny (create) A non-admin user attempts to create an admin document for themselves.
-     * @deny (list) A non-admin user attempts to list all admins if the collection is not empty.
+     * @deny (list) A non-admin user attempts to list all admins.
      * @deny (delete) A non-admin user attempts to delete an admin document.
      * @principle Enforces Role-Based Access Control (RBAC) where only existing admins can manage the list of administrators.
      */
     match /roles_koop_admin/{uid} {
       allow get: if isOwner(uid) || isKoopAdmin(); // Allow a user to check their own status, or an admin to check any status.
-      allow list: if isKoopAdmin() || noAdminsExist(); // Allow listing if you're an admin OR if no admins exist yet
-      allow create: if (isKoopAdmin() || noAdminsExist()) && hasValidAdminIdOnCreate(uid);
-      allow update: if isKoopAdmin() && resource != null && isAdminIdImmutable();
-      allow delete: if isKoopAdmin() && resource != null;
+      allow list: if isKoopAdmin();
+      allow create: if (isKoopAdmin() || !exists(/databases/$(database)/documents/roles_koop_admin)) && hasValidAdminIdOnCreate(uid);
+      allow update: if isKoopAdmin() && isAdminIdImmutable();
+      allow delete: if isKoopAdmin();
     }
   }
 }
