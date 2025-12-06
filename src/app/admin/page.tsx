@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   ShieldOff,
   UserPlus,
+  Edit,
 } from 'lucide-react';
 import {
   sellers as initialSellers,
@@ -40,6 +41,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -102,6 +104,7 @@ const sellerSchema = z.object({
 });
 
 const userSchema = z.object({
+  id: z.string().optional(),
   course: z.string().min(1, { message: 'Please select a course.' }),
   userId: z.string().min(2, { message: 'User ID is required.' }),
   role: z.string().min(1, { message: 'Please select a role.' }),
@@ -123,7 +126,8 @@ function AdminDashboardContent() {
   const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
-
+  const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
 
   useEffect(() => {
     async function checkAdminStatus() {
@@ -185,6 +189,7 @@ function AdminDashboardContent() {
   const userForm = useForm<z.infer<typeof userSchema>>({
     resolver: zodResolver(userSchema),
     defaultValues: {
+      id: '',
       course: '',
       userId: '',
       role: '',
@@ -205,6 +210,24 @@ function AdminDashboardContent() {
       adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
     }
   }, [isKoopAdminDialogOpen, user, authStatus, adminForm]);
+
+  useEffect(() => {
+    if (isUserDialogOpen) {
+      if (editingUser) {
+        userForm.reset({
+          id: editingUser.id,
+          userId: editingUser.id,
+          course: editingUser.courseName,
+          role: editingUser.role,
+          firstName: editingUser.firstName,
+          lastName: editingUser.lastName,
+        });
+      }
+    } else {
+      userForm.reset({ id: '', course: '', userId: '', role: '', firstName: '', lastName: '' });
+      setEditingUser(null);
+    }
+  }, [isUserDialogOpen, editingUser, userForm]);
 
   function openEditSellerDialog(seller: Seller) {
     setEditingSeller(seller);
@@ -255,20 +278,57 @@ function AdminDashboardContent() {
   function onUserSubmit(values: z.infer<typeof userSchema>) {
     const selectedSeller = sellers.find((s) => s.name === values.course);
     if (!selectedSeller) return;
-    const newUser: User = {
-      id: values.userId,
-      courseId: selectedSeller.id,
-      role: values.role as 'Driver' | 'Seller',
-      firstName: values.firstName,
-      lastName: values.lastName,
-      status: 'active',
-    };
-    setUsers((prev) => [newUser, ...prev]);
-    toast({
-      title: 'User Created',
-      description: `${values.firstName} ${values.lastName} has been added as a ${values.role}.`,
-    });
+
+    if (editingUser) {
+        // Update user
+        setUsers(prev => prev.map(u => u.id === editingUser.id ? {
+            ...u,
+            id: values.userId,
+            courseId: selectedSeller.id,
+            role: values.role as 'Driver' | 'Seller',
+            firstName: values.firstName,
+            lastName: values.lastName,
+        } : u));
+        toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
+    } else {
+        // Create new user
+        const newUser: User = {
+            id: values.userId,
+            courseId: selectedSeller.id,
+            role: values.role as 'Driver' | 'Seller',
+            firstName: values.firstName,
+            lastName: values.lastName,
+            status: 'active',
+        };
+        setUsers((prev) => [newUser, ...prev]);
+        toast({
+            title: 'User Created',
+            description: `${values.firstName} ${values.lastName} has been added as a ${values.role}.`,
+        });
+    }
+
     userForm.reset();
+    setIsUserDialogOpen(false);
+    setEditingUser(null);
+  }
+  
+  function openEditUserDialog(user: UserWithCourse) {
+    setEditingUser(user);
+    setIsUserDialogOpen(true);
+  }
+
+  function toggleUserStatus(userId: string) {
+    setUsers(prev => prev.map(u => {
+        if (u.id === userId) {
+            const newStatus = u.status === 'active' ? 'inactive' : 'active';
+            toast({
+                title: 'User Status Updated',
+                description: `${u.firstName} is now ${newStatus}.`
+            });
+            return { ...u, status: newStatus };
+        }
+        return u;
+    }));
   }
 
   function onAdminSubmit(values: z.infer<typeof adminSchema>) {
@@ -442,7 +502,6 @@ function AdminDashboardContent() {
     );
   }
 
-  // This will only be reached if authStatus is 'admin'
   const usersWithCourseNames: UserWithCourse[] = users
     .map((user) => {
       const seller = sellers.find((s) => s.id === user.courseId);
@@ -778,165 +837,201 @@ function AdminDashboardContent() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-lg">
-          <CardHeader>
-            <CardTitle>Manage Users</CardTitle>
-            <CardDescription>
-              Create new users and assign them to a course.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <Form {...userForm}>
-              <form
-                onSubmit={userForm.handleSubmit(onUserSubmit)}
-                className="space-y-6"
-              >
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                  <FormField
-                    control={userForm.control}
-                    name="course"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Course Name</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select a course" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {sellers.map((seller) => (
-                              <SelectItem key={seller.id} value={seller.name}>
-                                {seller.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={userForm.control}
-                    name="userId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>User ID</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. driver@pebble.com" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={userForm.control}
-                    name="role"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Role</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select a role" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="Driver">Driver</SelectItem>
-                            <SelectItem value="Seller">Seller</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                  <FormField
-                    control={userForm.control}
-                    name="firstName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>First Name</FormLabel>
-                        <FormControl>
-                          <Input placeholder="John" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={userForm.control}
-                    name="lastName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Last Name</FormLabel>                        <FormControl>
-                          <Input placeholder="Doe" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
+        <Dialog open={isUserDialogOpen} onOpenChange={setIsUserDialogOpen}>
+          <Card className="shadow-lg">
+            <CardHeader>
+              <CardTitle>Manage Users</CardTitle>
+              <CardDescription>
+                Create new users and assign them to a course.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
                 <div className="flex justify-end">
-                  <Button type="submit">
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add User
-                  </Button>
+                    <Button onClick={() => setIsUserDialogOpen(true)}>
+                      <PlusCircle className="mr-2 h-4 w-4" /> Add User
+                    </Button>
                 </div>
-              </form>
-            </Form>
-            <Separator />
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Course</TableHead>
-                  <TableHead>User ID</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {usersWithCourseNames.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell className="font-medium">
-                      {user.courseName}
-                    </TableCell>
-                    <TableCell>
-                      <code>{user.id}</code>
-                    </TableCell>
-                    <TableCell>{user.role}</TableCell>
-                    <TableCell>
-                      {user.firstName} {user.lastName}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        className={cn({
-                          'bg-green-500 text-white': user.status === 'active',
-                          'bg-gray-500 text-white': user.status === 'inactive',
-                        })}
-                      >
-                        {user.status === 'active' ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="icon">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
+              <Separator />
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Course</TableHead>
+                    <TableHead>User ID</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                </TableHeader>
+                <TableBody>
+                  {usersWithCourseNames.map((user) => (
+                    <TableRow key={user.id}>
+                      <TableCell className="font-medium">
+                        {user.courseName}
+                      </TableCell>
+                      <TableCell>
+                        <code>{user.id}</code>
+                      </TableCell>
+                      <TableCell>{user.role}</TableCell>
+                      <TableCell>
+                        {user.firstName} {user.lastName}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          className={cn({
+                            'bg-green-500 text-white': user.status === 'active',
+                            'bg-gray-500 text-white': user.status === 'inactive',
+                          })}
+                        >
+                          {user.status === 'active' ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" className="h-8 w-8 p-0">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => openEditUserDialog(user)}>
+                                <Edit className="mr-2 h-4 w-4" />
+                                <span>Edit</span>
+                              </DropdownMenuItem>
+                               <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => toggleUserStatus(user.id)}>
+                                {user.status === 'active' ? (
+                                  <ShieldOff className="mr-2 h-4 w-4" />
+                                ) : (
+                                  <ShieldCheck className="mr-2 h-4 w-4" />
+                                )}
+                                <span>{user.status === 'active' ? 'Deactivate' : 'Activate'}</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+           <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{editingUser ? 'Edit User' : 'Add New User'}</DialogTitle>
+              <DialogDescription>
+                {editingUser ? 'Update the details for this user.' : 'Fill out the form to add a new user.'}
+              </DialogDescription>
+            </DialogHeader>
+            <Form {...userForm}>
+                <form
+                  onSubmit={userForm.handleSubmit(onUserSubmit)}
+                  className="space-y-6 py-4"
+                >
+                  <div className="grid grid-cols-1 gap-6">
+                    <FormField
+                      control={userForm.control}
+                      name="course"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Course Name</FormLabel>
+                          <Select
+                            onValueChange={field.onChange}
+                            defaultValue={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select a course" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {sellers.map((seller) => (
+                                <SelectItem key={seller.id} value={seller.name}>
+                                  {seller.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={userForm.control}
+                      name="userId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>User ID / Email</FormLabel>
+                          <FormControl>
+                            <Input placeholder="e.g. driver@pebble.com" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={userForm.control}
+                      name="role"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Role</FormLabel>
+                          <Select
+                            onValueChange={field.onChange}
+                            defaultValue={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select a role" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="Driver">Driver</SelectItem>
+                              <SelectItem value="Seller">Seller</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <FormField
+                      control={userForm.control}
+                      name="firstName"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>First Name</FormLabel>
+                          <FormControl>
+                            <Input placeholder="John" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={userForm.control}
+                      name="lastName"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Last Name</FormLabel>                        <FormControl>
+                            <Input placeholder="Doe" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setIsUserDialogOpen(false)}>Cancel</Button>
+                    <Button type="submit">
+                      {editingUser ? 'Save Changes' : 'Add User'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
@@ -957,3 +1052,5 @@ export default function AdminDashboard() {
   // We just need to ensure the user object is available for it to consume.
   return <AdminDashboardContent />;
 }
+
+    
