@@ -116,7 +116,7 @@ function AdminDashboardContent() {
   const firestore = useFirestore();
   const { toast } = useToast();
 
-  const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
+  const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('first-admin');
   
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
   const [users, setUsers] = useState<User[]>(initialUsers);
@@ -127,36 +127,37 @@ function AdminDashboardContent() {
 
   useEffect(() => {
     async function checkAdminStatus() {
-      if (isUserLoading) return; // Wait for auth to be ready
-      if (!user || !firestore) {
-        setAuthStatus('no-admin');
-        return;
-      }
+      // Temporarily disabled for setup. To re-enable, set initial authStatus to 'loading'
+      // and uncomment the logic below.
+      return; 
       
-      try {
-        // Step 1: Check if the current user is an admin.
-        const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-        const docSnap = await getDoc(adminDocRef);
+      // if (isUserLoading) return;
+      // if (!user || !firestore) {
+      //   setAuthStatus('no-admin');
+      //   return;
+      // }
+      
+      // try {
+      //   const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
+      //   const docSnap = await getDoc(adminDocRef);
 
-        if (docSnap.exists()) {
-          setAuthStatus('admin');
-        } else {
-          // Step 2: If not an admin, check if any admins exist at all.
-          const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
-          const q = query(rolesCollectionRef, limit(1));
-          const collectionSnap = await getDocs(q);
+      //   if (docSnap.exists()) {
+      //     setAuthStatus('admin');
+      //   } else {
+      //     const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+      //     const q = query(rolesCollectionRef, limit(1));
+      //     const collectionSnap = await getDocs(q);
 
-          if (collectionSnap.empty) {
-            setAuthStatus('first-admin'); // No admins exist, trigger first admin setup
-          } else {
-            setAuthStatus('no-admin'); // Admins exist, but this user is not one
-          }
-        }
-      } catch (error) {
-        // A 'permission-denied' on getDocs() can also indicate a no-admin status if rules are strict.
-        console.error("Permission check failed, assuming non-admin:", error);
-        setAuthStatus('no-admin');
-      }
+      //     if (collectionSnap.empty) {
+      //       setAuthStatus('first-admin');
+      //     } else {
+      //       setAuthStatus('no-admin');
+      //     }
+      //   }
+      // } catch (error) {
+      //   console.error("Permission check failed, assuming non-admin:", error);
+      //   setAuthStatus('no-admin');
+      // }
     }
     checkAdminStatus();
   }, [user, firestore, isUserLoading]);
@@ -956,5 +957,3 @@ export default function AdminDashboard() {
   // We just need to ensure the user object is available for it to consume.
   return <AdminDashboardContent />;
 }
-
-    
