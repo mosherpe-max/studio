@@ -147,18 +147,31 @@ function AdminDashboardContent() {
           }
         }
       } else if (!user) {
-        setIsKoopAdmin(false);
+        // When no user is logged in, we check for the first admin flow.
+        if (firestore) {
+          try {
+            const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+            const collectionSnap = await getDocs(rolesCollectionRef);
+            if (collectionSnap.empty) {
+              setIsFirstAdminFlow(true);
+            } else {
+              setIsKoopAdmin(false);
+            }
+          } catch (listError) {
+            setIsKoopAdmin(false);
+          }
+        }
       }
     }
     checkAdminStatus();
   }, [user, firestore]);
 
   const adminRolesQuery = useMemoFirebase(() => {
-    if (firestore && isKoopAdmin) {
+    if (firestore && (isKoopAdmin || isFirstAdminFlow)) { // Allow query if it's the first admin setup
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
-  }, [firestore, isKoopAdmin]);
+  }, [firestore, isKoopAdmin, isFirstAdminFlow]);
 
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
 
@@ -298,7 +311,7 @@ function AdminDashboardContent() {
     });
   }
 
-  if (isKoopAdmin === null) {
+  if (isKoopAdmin === null && !isFirstAdminFlow) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -317,7 +330,7 @@ function AdminDashboardContent() {
               Create the First Administrator
             </CardTitle>
             <CardDescription>
-              The system is ready, but there are no administrators yet. As the first logged-in user, you can add yourself as the initial admin.
+              The system is ready, but there are no administrators yet. Create the initial admin account by providing a Firebase User ID.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -332,7 +345,7 @@ function AdminDashboardContent() {
                 <DialogHeader>
                   <DialogTitle>Add First Koop Admin</DialogTitle>
                   <DialogDescription>
-                    Your User ID and email are pre-filled. Just add your name to become the first administrator.
+                    Enter the User ID, email, and name for the first administrator.
                   </DialogDescription>
                 </DialogHeader>
                 <Form {...adminForm}>
@@ -348,9 +361,8 @@ function AdminDashboardContent() {
                           <FormLabel>Firebase UID</FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="Your unique Firebase ID"
+                              placeholder="User's unique Firebase ID"
                               {...field}
-                              disabled
                             />
                           </FormControl>
                           <FormMessage />
@@ -366,9 +378,8 @@ function AdminDashboardContent() {
                           <FormControl>
                             <Input
                               type="email"
-                              placeholder="Your email address"
+                              placeholder="admin@koop.com"
                               {...field}
-                              disabled
                             />
                           </FormControl>
                           <FormMessage />
@@ -416,7 +427,7 @@ function AdminDashboardContent() {
     );
   }
   
-  if (isKoopAdmin === false) {
+  if (isKoopAdmin === false && !isFirstAdminFlow) {
     return (
       <div className="container mx-auto px-4 py-8 text-center">
         <Card className="mx-auto max-w-md">
@@ -425,7 +436,10 @@ function AdminDashboardContent() {
           </CardHeader>
           <CardContent>
             <p>You are not authorized to view this page.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Please contact a system administrator to request access.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Please contact a system administrator to request access or log in.</p>
+            <Button asChild className="mt-4">
+              <a href="/admin/login">Go to Login</a>
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -932,34 +946,27 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
-  const { user, isUserLoading } = useUser();
-  const router = useRouter();
+  // const { user, isUserLoading } = useUser();
+  // const router = useRouter();
 
-  useEffect(() => {
-    if (!isUserLoading && !user) {
-      router.push('/admin/login');
-    }
-  }, [user, isUserLoading, router]);
+  // useEffect(() => {
+  //   if (!isUserLoading && !user) {
+  //     router.push('/admin/login');
+  //   }
+  // }, [user, isUserLoading, router]);
 
-  if (isUserLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
+  // if (isUserLoading) {
+  //   return (
+  //     <div className="flex h-screen items-center justify-center">
+  //       <Loader2 className="h-12 w-12 animate-spin text-primary" />
+  //     </div>
+  //   );
+  // }
 
-  if (user) {
-    return <AdminDashboardContent />;
-  }
+  // if (user) {
+  //   return <AdminDashboardContent />;
+  // }
 
-  return (
-    <div className="flex h-screen items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-    </div>
-  );
+  // Temporarily render the content directly.
+  return <AdminDashboardContent />;
 }
-
-    
-
-    
