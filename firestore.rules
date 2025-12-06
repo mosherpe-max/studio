@@ -53,9 +53,9 @@ service cloud.firestore {
      * This is used to allow the creation of the very first admin account.
      */
     function noAdminsExist() {
-      // A direct `size()` on a collection isn't available in rules. This checks for collection non-existence.
-      // A more robust way in production might involve a metadata document.
-      return !exists(/databases/$(database)/documents/roles_koop_admin);
+      // get() on a collection path returns a list of documents.
+      // We check if its size is 0. This is a secure way to check for emptiness.
+      return get(/databases/$(database)/documents/roles_koop_admin).size() == 0;
     }
 
     /**
@@ -96,6 +96,7 @@ service cloud.firestore {
     match /roles_koop_admin/{uid} {
       allow get: if isOwner(uid) || isKoopAdmin(); // Allow a user to check their own status, or an admin to check any status.
       allow list: if isKoopAdmin();
+      // Allow creation if the user is already an admin OR if no admins exist yet (bootstrapping the first admin).
       allow create: if (isKoopAdmin() || noAdminsExist()) && hasValidAdminIdOnCreate(uid);
       allow update: if isKoopAdmin() && isAdminIdImmutable();
       allow delete: if isKoopAdmin();
