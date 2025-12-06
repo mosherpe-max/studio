@@ -70,7 +70,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase, FirestorePermissionError, errorEmitter } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import {
@@ -130,25 +130,21 @@ function AdminDashboardContent() {
     async function checkAdminStatus() {
       if (user && firestore) {
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-        try {
-          const docSnap = await getDoc(adminDocRef);
-          const isAdmin = docSnap.exists();
-          setIsKoopAdmin(isAdmin);
+        const docSnap = await getDoc(adminDocRef).catch(() => null);
 
-          if (!isAdmin) {
+        const isAdmin = docSnap?.exists() ?? false;
+        setIsKoopAdmin(isAdmin);
+
+        if (!isAdmin) {
+          try {
             const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
             const collectionSnap = await getDocs(rolesCollectionRef);
             if (collectionSnap.empty) {
               setIsFirstAdminFlow(true);
             }
-          }
-        } catch (error) {
-            const permissionError = new FirestorePermissionError({
-                path: adminDocRef.path,
-                operation: 'get',
-            });
-            errorEmitter.emit('permission-error', permissionError);
+          } catch (listError) {
             setIsKoopAdmin(false);
+          }
         }
       } else if (!user) {
         setIsKoopAdmin(false);
@@ -869,8 +865,7 @@ function AdminDashboardContent() {
                     name="lastName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Last Name</FormLabel>
-                        <FormControl>
+                        <FormLabel>Last Name</FormLabel>                        <FormControl>
                           <Input placeholder="Doe" {...field} />
                         </FormControl>
                         <FormMessage />
@@ -964,5 +959,7 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+    
 
     
