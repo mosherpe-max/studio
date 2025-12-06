@@ -116,7 +116,7 @@ function AdminDashboardContent() {
   const firestore = useFirestore();
   const { toast } = useToast();
 
-  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(null);
+  const [isKoopAdmin, setIsKoopAdmin] = useState<boolean | null>(true); 
   const [isFirstAdminFlow, setIsFirstAdminFlow] = useState(false);
   
   const [sellers, setSellers] = useState<Seller[]>(initialSellers);
@@ -128,6 +128,9 @@ function AdminDashboardContent() {
 
   useEffect(() => {
     async function checkAdminStatus() {
+      // Temporarily bypassed for setup
+      if (isKoopAdmin) return;
+
       if (user && firestore) {
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
         const docSnap = await getDoc(adminDocRef).catch(() => null);
@@ -146,7 +149,7 @@ function AdminDashboardContent() {
             setIsKoopAdmin(false);
           }
         }
-      } else if (!user) {
+      } else if (!user && isKoopAdmin !== true) { // Also check if we aren't bypassing auth
         // When no user is logged in, we check for the first admin flow.
         if (firestore) {
           try {
@@ -163,8 +166,11 @@ function AdminDashboardContent() {
         }
       }
     }
-    checkAdminStatus();
-  }, [user, firestore]);
+    // Only run the check if we are not explicitly bypassing the auth
+    if (isKoopAdmin !== true) {
+      checkAdminStatus();
+    }
+  }, [user, firestore, isKoopAdmin]);
 
   const adminRolesQuery = useMemoFirebase(() => {
     if (firestore && (isKoopAdmin || isFirstAdminFlow)) { // Allow query if it's the first admin setup
@@ -848,7 +854,7 @@ function AdminDashboardContent() {
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a role" />
-                            </SelectTrigger>
+                            </Trigger>
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="Driver">Driver</SelectItem>
@@ -946,27 +952,20 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
-  // const { user, isUserLoading } = useUser();
-  // const router = useRouter();
+  const router = useRouter();
+  const { isUserLoading, user } = useUser();
 
-  // useEffect(() => {
-  //   if (!isUserLoading && !user) {
-  //     router.push('/admin/login');
-  //   }
-  // }, [user, isUserLoading, router]);
+  // This check is now simplified as the main logic is within AdminDashboardContent
+  // which handles the "isKoopAdmin" state, including the temporary bypass.
+  if (isUserLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
 
-  // if (isUserLoading) {
-  //   return (
-  //     <div className="flex h-screen items-center justify-center">
-  //       <Loader2 className="h-12 w-12 animate-spin text-primary" />
-  //     </div>
-  //   );
-  // }
-
-  // if (user) {
-  //   return <AdminDashboardContent />;
-  // }
-
-  // Temporarily render the content directly.
+  // Render the content directly. The content component itself will handle
+  // the logic for access denied or showing the dashboard.
   return <AdminDashboardContent />;
 }
