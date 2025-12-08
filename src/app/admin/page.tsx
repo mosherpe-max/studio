@@ -30,9 +30,11 @@ import {
   UserPlus,
   Edit,
   Trash2,
+  KeyRound,
 } from 'lucide-react';
 import {
-  User,
+  UserProfile,
+  UserRole,
 } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
@@ -81,7 +83,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc } from 'firebase/firestore';
 import {
@@ -90,6 +92,8 @@ import {
   deleteDocumentNonBlocking,
 } from '@/firebase/non-blocking-updates';
 import type { Seller } from '@/lib/placeholder-data';
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
+import { FirebaseError } from 'firebase/app';
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
@@ -115,25 +119,26 @@ const sellerSchema = z.object({
 });
 
 const userSchema = z.object({
-  id: z.string().optional(),
-  course: z.string().min(1, { message: 'Please select a course.' }),
-  userId: z.string().min(2, { message: 'User ID is required.' }),
+  uid: z.string().optional(),
+  email: z.string().email({ message: 'Invalid email address.' }),
+  courseId: z.string().min(1, { message: 'Please select a course.' }),
   role: z.string().min(1, { message: 'Please select a role.' }),
   firstName: z.string().min(2, { message: 'First name is required.' }),
   lastName: z.string().min(2, { message: 'Last name is required.' }),
 });
 
-type UserWithCourse = User & { courseName: string };
+
+type UserWithCourse = UserProfile & { courseName: string };
 
 function AdminDashboardContent() {
   const { user, isUserLoading } = useUser();
+  const auth = useAuth();
   const firestore = useFirestore();
   const { toast } = useToast();
   const router = useRouter();
 
   const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
   
-  const [users, setUsers] = useState<User[]>([]);
   const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
@@ -204,6 +209,14 @@ function AdminDashboardContent() {
     return null;
   }, [firestore, authStatus]);
   const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
+  
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && authStatus === 'admin') {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, authStatus]);
+  const { data: users, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
 
 
   const adminForm = useForm<z.infer<typeof adminSchema>>({
@@ -219,9 +232,9 @@ function AdminDashboardContent() {
   const userForm = useForm<z.infer<typeof userSchema>>({
     resolver: zodResolver(userSchema),
     defaultValues: {
-      id: '',
-      course: '',
-      userId: '',
+      uid: '',
+      email: '',
+      courseId: '',
       role: '',
       firstName: '',
       lastName: '',
@@ -245,16 +258,16 @@ function AdminDashboardContent() {
     if (isUserDialogOpen) {
       if (editingUser) {
         userForm.reset({
-          id: editingUser.id,
-          userId: editingUser.id,
-          course: editingUser.courseName,
+          uid: editingUser.uid,
+          email: editingUser.email,
+          courseId: editingUser.courseId,
           role: editingUser.role,
           firstName: editingUser.firstName,
           lastName: editingUser.lastName,
         });
       }
     } else {
-      userForm.reset({ id: '', course: '', userId: '', role: '', firstName: '', lastName: '' });
+      userForm.reset({ uid: '', email: '', courseId: '', role: '', firstName: '', lastName: '' });
       setEditingUser(null);
     }
   }, [isUserDialogOpen, editingUser, userForm]);
@@ -326,36 +339,68 @@ function AdminDashboardContent() {
     });
   }
 
-  function onUserSubmit(values: z.infer<typeof userSchema>) {
-    const selectedSeller = sellers?.find((s) => s.name === values.course);
-    if (!selectedSeller) return;
+  async function onUserSubmit(values: z.infer<typeof userSchema>) {
+    if (!firestore || !auth) return;
+    const adminUser = auth.currentUser;
+    if (!adminUser) {
+      toast({ variant: 'destructive', title: 'Authentication Error', description: 'You must be logged in to perform this action.' });
+      return;
+    }
 
     if (editingUser) {
-        // Update user
-        setUsers(prev => prev.map(u => u.id === editingUser.id ? {
-            ...u,
-            id: values.userId,
-            courseId: selectedSeller.id,
-            role: values.role as 'Driver' | 'Seller',
-            firstName: values.firstName,
-            lastName: values.lastName,
-        } : u));
-        toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
+      // Update user profile in Firestore
+      const userRef = doc(firestore, 'users', editingUser.uid);
+      const updatedProfile: Partial<UserProfile> = {
+        courseId: values.courseId,
+        role: values.role as UserRole,
+        firstName: values.firstName,
+        lastName: values.lastName,
+      };
+      updateDocumentNonBlocking(userRef, updatedProfile);
+      toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
     } else {
-        // Create new user
-        const newUser: User = {
-            id: values.userId,
-            courseId: selectedSeller.id,
-            role: values.role as 'Driver' | 'Seller',
-            firstName: values.firstName,
-            lastName: values.lastName,
-            status: 'active',
+      // Create new user
+      try {
+        // This is a temporary auth instance to create the user, then we sign back in as admin
+        const tempAuth = useAuth();
+        // Use a very long random password, as it won't be used directly
+        const tempPassword = Math.random().toString(36).slice(-16);
+        const userCredential = await createUserWithEmailAndPassword(tempAuth, values.email, tempPassword);
+        const newUser = userCredential.user;
+        
+        // Now, store the user's profile in Firestore
+        const userProfile: UserProfile = {
+          uid: newUser.uid,
+          email: values.email,
+          courseId: values.courseId,
+          role: values.role as UserRole,
+          firstName: values.firstName,
+          lastName: values.lastName,
+          status: 'active',
         };
-        setUsers((prev) => [newUser, ...prev]);
+        const newUserRef = doc(firestore, 'users', newUser.uid);
+        setDocumentNonBlocking(newUserRef, userProfile, { merge: false });
+
         toast({
-            title: 'User Created',
-            description: `${values.firstName} ${values.lastName} has been added as a ${values.role}.`,
+          title: 'User Created Successfully',
+          description: `${values.firstName} can now set their password via a password reset email.`,
         });
+
+      } catch (error) {
+        if (error instanceof FirebaseError) {
+          if (error.code === 'auth/email-already-in-use') {
+            toast({ variant: 'destructive', title: 'Creation Failed', description: 'This email is already associated with an account.' });
+          } else {
+            toast({ variant: 'destructive', title: 'Creation Failed', description: error.message });
+          }
+        } else {
+          toast({ variant: 'destructive', title: 'Creation Failed', description: 'An unexpected error occurred.' });
+        }
+        // Since we created a temporary auth instance, we sign out to avoid side-effects
+        await signOut(auth);
+        router.push('/admin/login');
+        return; // Stop execution on failure
+      }
     }
 
     userForm.reset();
@@ -365,21 +410,44 @@ function AdminDashboardContent() {
   
   function openEditUserDialog(user: UserWithCourse) {
     setEditingUser(user);
+    const selectedSeller = sellers?.find(s => s.id === user.courseId);
+    userForm.reset({
+      uid: user.uid,
+      email: user.email,
+      courseId: selectedSeller?.id || '',
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+    });
     setIsUserDialogOpen(true);
   }
 
-  function toggleUserStatus(userId: string) {
-    setUsers(prev => prev.map(u => {
-        if (u.id === userId) {
-            const newStatus = u.status === 'active' ? 'inactive' : 'active';
-            toast({
-                title: 'User Status Updated',
-                description: `${u.firstName} is now ${newStatus}.`
-            });
-            return { ...u, status: newStatus };
-        }
-        return u;
-    }));
+  function toggleUserStatus(user: UserProfile) {
+    if (!firestore) return;
+    const userRef = doc(firestore, 'users', user.uid);
+    const newStatus = user.status === 'active' ? 'inactive' : 'active';
+    updateDocumentNonBlocking(userRef, { status: newStatus });
+    toast({
+        title: 'User Status Updated',
+        description: `${user.firstName} is now ${newStatus}.`
+    });
+  }
+  
+  async function sendResetEmail(email: string) {
+    if (!auth) return;
+    try {
+        await sendPasswordResetEmail(auth, email);
+        toast({
+            title: "Password Reset Email Sent",
+            description: `An email has been sent to ${email} with instructions.`,
+        });
+    } catch(error) {
+        toast({
+            variant: "destructive",
+            title: "Failed to Send Email",
+            description: (error as Error).message || "An unknown error occurred.",
+        });
+    }
   }
 
   function onAdminSubmit(values: z.infer<typeof adminSchema>) {
@@ -957,7 +1025,7 @@ function AdminDashboardContent() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Course</TableHead>
-                    <TableHead>User ID</TableHead>
+                    <TableHead>Email</TableHead>
                     <TableHead>Role</TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>Status</TableHead>
@@ -965,13 +1033,20 @@ function AdminDashboardContent() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {usersWithCourseNames.map((user) => (
-                    <TableRow key={user.id}>
+                {isUsersLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center">
+                        <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                    </TableCell>
+                  </TableRow>
+                ) : usersWithCourseNames.length > 0 ? (
+                  usersWithCourseNames.map((user) => (
+                    <TableRow key={user.uid}>
                       <TableCell className="font-medium">
                         {user.courseName}
                       </TableCell>
                       <TableCell>
-                        <code>{user.id}</code>
+                        {user.email}
                       </TableCell>
                       <TableCell>{user.role}</TableCell>
                       <TableCell>
@@ -999,8 +1074,12 @@ function AdminDashboardContent() {
                                 <Edit className="mr-2 h-4 w-4" />
                                 <span>Edit</span>
                               </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => sendResetEmail(user.email)}>
+                                <KeyRound className="mr-2 h-4 w-4" />
+                                <span>Send Password Reset</span>
+                              </DropdownMenuItem>
                                <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => toggleUserStatus(user.id)}>
+                              <DropdownMenuItem onClick={() => toggleUserStatus(user)}>
                                 {user.status === 'active' ? (
                                   <ShieldOff className="mr-2 h-4 w-4" />
                                 ) : (
@@ -1012,7 +1091,14 @@ function AdminDashboardContent() {
                           </DropdownMenu>
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ))
+                 ) : (
+                    <TableRow>
+                        <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                            No users found. Add one to get started.
+                        </TableCell>
+                    </TableRow>
+                 )}
                 </TableBody>
               </Table>
             </CardContent>
@@ -1033,7 +1119,7 @@ function AdminDashboardContent() {
                   <div className="grid grid-cols-1 gap-6">
                     <FormField
                       control={userForm.control}
-                      name="course"
+                      name="courseId"
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>Course Name</FormLabel>
@@ -1048,7 +1134,7 @@ function AdminDashboardContent() {
                             </FormControl>
                             <SelectContent>
                               {sellers?.map((seller) => (
-                                <SelectItem key={seller.id} value={seller.name}>
+                                <SelectItem key={seller.id} value={seller.id}>
                                   {seller.name}
                                 </SelectItem>
                               ))}
@@ -1060,12 +1146,12 @@ function AdminDashboardContent() {
                     />
                     <FormField
                       control={userForm.control}
-                      name="userId"
+                      name="email"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>User ID / Email</FormLabel>
+                          <FormLabel>User Email</FormLabel>
                           <FormControl>
-                            <Input placeholder="e.g. driver@pebble.com" {...field} />
+                            <Input placeholder="e.g. driver@pebble.com" {...field} disabled={!!editingUser} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>

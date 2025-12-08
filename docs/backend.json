@@ -72,6 +72,46 @@
         }
       },
       "required": ["id", "name", "location", "status"]
+    },
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a non-admin user, such as a Driver or Seller, associated with a specific course.",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "The Firebase Authentication UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "The email address of the user.",
+          "format": "email"
+        },
+        "courseId": {
+          "type": "string",
+          "description": "The ID of the seller (course) this user is associated with."
+        },
+        "role": {
+          "type": "string",
+          "description": "The role of the user within the system.",
+          "enum": ["Driver", "Seller"]
+        },
+        "firstName": {
+          "type": "string",
+          "description": "The first name of the user."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "The last name of the user."
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the user's account.",
+          "enum": ["active", "inactive"]
+        }
+      },
+      "required": ["uid", "email", "courseId", "role", "firstName", "lastName", "status"]
     }
   },
   "auth": {
@@ -113,8 +153,24 @@
             }
           ]
         }
+      },
+      {
+        "path": "/users/{uid}",
+        "definition": {
+            "entityName": "User",
+            "schema": {
+                "$ref": "#/entities/User"
+            },
+            "description": "Collection to store profile information for non-admin users like drivers and course sellers.",
+            "params": [
+                {
+                    "name": "uid",
+                    "description": "The Firebase Auth UID of the user."
+                }
+            ]
+        }
       }
     ],
-    "reasoning": "This design prioritizes security and scalability for the Koop application. By establishing a dedicated collection for Koop Admins (`/roles_koop_admin/{uid}`), we avoid hierarchical authorization dependencies and ensure atomic operations. The existence of a document in this collection grants admin privileges based solely on `request.auth.uid`, simplifying security rules and making them more robust and debuggable. This approach facilitates secure `list` operations, aligning with the principle that rules are not filters. The structure supports the integrity of admin user management by clearly defining who has administrative access to the Koop platform. The `/sellers` collection is world-readable for authenticated users to allow menu browsing, while write access is restricted to Koop Admins."
+    "reasoning": "This design prioritizes security and scalability. A dedicated `/roles_koop_admin` collection manages admin privileges based on UID existence, simplifying rules. The `/sellers` collection is world-readable for authenticated users but writable only by admins. A new `/users` collection stores profiles for operational users (Drivers, Sellers), linking them to their respective courses. This structure separates global admins from operational users, ensuring clear permission boundaries and data organization."
   }
 }

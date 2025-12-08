@@ -36,18 +36,22 @@ export interface DailySale {
   sales: number;
 }
 
-export interface User {
-  id: string;
+export type UserRole = 'Driver' | 'Seller';
+
+export interface UserProfile {
+  uid: string;
+  email: string;
   courseId: string;
-  role: 'Driver' | 'Seller';
+  role: UserRole;
   firstName: string;
   lastName: string;
   status: 'active' | 'inactive';
 }
 
+
 export const sellers: Seller[] = [
   {
-    id: '2',
+    id: '1',
     name: 'Augusta National Golf Club',
     location: { lat: 33.5023, lng: -82.0225 },
     status: 'active',
@@ -55,7 +59,7 @@ export const sellers: Seller[] = [
 ];
 
 export const menus: Record<string, MenuItem[]> = {
-  '2': [
+  '1': [
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
@@ -71,11 +75,6 @@ export const dailySales: DailySale[] = [
     { date: '2024-07-26', userId: 'seller-admin', transactions: 18, sales: 510.00 },
     { date: '2024-07-25', userId: 'seller-admin', transactions: 10, sales: 280.25 },
     { date: '2024-07-24', userId: 'seller-admin', transactions: 20, sales: 620.00 },
-];
-
-export const users: User[] = [
-    { id: 'seller@pebble.com', courseId: '1', role: 'Seller', firstName: 'Jane', lastName: 'Seller', status: 'active' },
-    { id: 'driver@augusta.com', courseId: '2', role: 'Driver', firstName: 'Jim', lastName: 'Driver', status: 'inactive' },
 ];
 
 export const getMenuBySellerId = (sellerId: string): MenuItem[] => {
