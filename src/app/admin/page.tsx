@@ -128,7 +128,7 @@ const userSchema = z.object({
 
 type UserWithCourse = UserProfile & { courseName: string };
 
-function AdminDashboardTables({ authStatus }: { authStatus: 'admin' | 'loading' | 'no-admin' | 'first-admin' }) {
+function AdminDashboardTables() {
     const firestore = useFirestore();
     const auth = useAuth();
     const { toast } = useToast();
@@ -141,21 +141,21 @@ function AdminDashboardTables({ authStatus }: { authStatus: 'admin' | 'loading' 
     const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
 
     const adminRolesQuery = useMemoFirebase(() => {
-        if (firestore && authStatus === 'admin') return collection(firestore, 'roles_koop_admin');
-        return null;
-      }, [firestore, authStatus]);
+        if (!firestore) return null;
+        return collection(firestore, 'roles_koop_admin');
+    }, [firestore]);
     const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
 
     const sellersQuery = useMemoFirebase(() => {
-        if (firestore && authStatus === 'admin') return collection(firestore, 'sellers');
-        return null;
-    }, [firestore, authStatus]);
+        if (!firestore) return null;
+        return collection(firestore, 'sellers');
+    }, [firestore]);
     const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
     
     const usersQuery = useMemoFirebase(() => {
-        if (firestore && authStatus === 'admin') return collection(firestore, 'users');
-        return null;
-    }, [firestore, authStatus]);
+        if (!firestore) return null;
+        return collection(firestore, 'users');
+    }, [firestore]);
     const { data: users, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
 
     const adminForm = useForm<z.infer<typeof adminSchema>>({
@@ -1133,7 +1133,7 @@ export default function AdminDashboard() {
   }
 
   if (authStatus === 'admin') {
-    return <AdminDashboardTables authStatus={authStatus} />;
+    return <AdminDashboardTables />;
   }
   
   return null; // Should not be reached
@@ -1299,4 +1299,6 @@ function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
 }
 
     
+    
+
     
