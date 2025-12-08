@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle, FileDown } from 'lucide-react';
-import { getMenuBySellerId, MenuItem, dailySales } from '@/lib/placeholder-data';
+import { getMenuBySellerId, MenuItem, dailySales, getSellerById } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -70,7 +70,7 @@ type MenuItemWithStatus = MenuItem & { status: 'Available' | 'Unavailable' };
 
 const categories: (MenuItem['category'] | 'all')[] = ['all', 'beer', 'cocktails', 'soft-drinks', 'snacks'];
 
-const SELLER_ID = 1; // Assuming this dashboard is for Pebble Beach (sellerId: 1)
+const SELLER_ID = 1; // Assuming this dashboard is for Birdie Golf Course (sellerId: 1)
 
 export default function SellerAdminDashboard() {
   const { toast } = useToast();
@@ -80,6 +80,8 @@ export default function SellerAdminDashboard() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItemWithStatus | null>(null);
   const [filterCategory, setFilterCategory] = useState<MenuItem['category'] | 'all'>('all');
+
+  const seller = getSellerById(SELLER_ID);
 
   const form = useForm<z.infer<typeof menuItemSchema>>({
     resolver: zodResolver(menuItemSchema),
@@ -197,7 +199,7 @@ export default function SellerAdminDashboard() {
 
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
-        <h1 className="text-3xl font-bold font-headline">Pebble Beach Dashboard</h1>
+        <h1 className="text-3xl font-bold font-headline">{seller?.name} Dashboard</h1>
 
       <Card className="shadow-lg">
         <CardHeader>
@@ -411,13 +413,10 @@ export default function SellerAdminDashboard() {
                   </TableCell>
                 </TableRow>
               ))}
-            </TableBody>
+            </Body>
           </Table>
         </CardContent>
       </Card>
     </div>
   );
 }
-
-    
-    

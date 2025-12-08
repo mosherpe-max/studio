@@ -12,7 +12,7 @@ import { KoopLogo } from '@/components/icons';
 export default function DriverLoginPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const [email, setEmail] = useState('driver@pebblebeach.com');
+  const [email, setEmail] = useState('driver@birdie.com');
   const [password, setPassword] = useState('password');
 
   const handleLogin = (e: React.FormEvent) => {

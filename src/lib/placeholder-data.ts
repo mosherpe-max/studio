@@ -48,7 +48,7 @@ export interface User {
 export const sellers: Seller[] = [
   {
     id: '1',
-    name: 'Pebble Beach Golf Links',
+    name: 'Birdie Golf Course',
     location: { lat: 36.5683, lng: -121.9496 },
     status: 'active',
   },

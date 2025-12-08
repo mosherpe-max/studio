@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { getMenuBySellerId } from '@/lib/placeholder-data';
+import { getMenuBySellerId, getSellerById } from '@/lib/placeholder-data';
 import { ArrowLeft, CreditCard } from 'lucide-react';
 
 // This is a mock implementation. In a real app, cart data would come from a state manager.
@@ -14,6 +14,7 @@ const MOCK_SELLER_ID = '1';
 
 export default function OrderSummaryPage() {
   const menu = getMenuBySellerId(MOCK_SELLER_ID);
+  const seller = getSellerById(MOCK_SELLER_ID);
   const cartItems = MOCK_CART.map(cartItem => {
     const menuItem = menu.find(item => item.id === cartItem.itemId);
     return { ...menuItem!, quantity: cartItem.quantity };
@@ -37,7 +38,7 @@ export default function OrderSummaryPage() {
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle>Order Summary</CardTitle>
-          <CardDescription>From: Pebble Beach Golf Links</CardDescription>
+          <CardDescription>From: {seller?.name}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
