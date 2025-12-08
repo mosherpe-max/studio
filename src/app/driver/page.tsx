@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { MapView } from '@/components/map';
-import { orders as mockOrders, getMenuBySellerId } from '@/lib/placeholder-data';
+import { orders as mockOrders, getMenuBySellerId, getSellerById } from '@/lib/placeholder-data';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { formatDistanceToNow } from 'date-fns';
@@ -38,10 +38,16 @@ const OrderTime = ({ createdAt }: { createdAt: string }) => {
     );
 };
 
+// For this mock, we'll assume the driver is associated with the first seller.
+const DRIVER_SELLER_ID = '1';
+
 export default function DriverDashboard() {
     const [isActive, setIsActive] = useState(true);
     const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number } | null>(null);
-    const orders = mockOrders.filter(o => o.status !== 'Delivered');
+    const seller = getSellerById(DRIVER_SELLER_ID);
+    
+    // In a real app, orders would be fetched based on the logged-in driver's assigned course.
+    const orders = mockOrders.filter(o => o.sellerId === DRIVER_SELLER_ID && o.status !== 'Delivered');
 
     const fetchDriverLocation = useCallback(() => {
         navigator.geolocation.getCurrentPosition(
@@ -54,10 +60,10 @@ export default function DriverDashboard() {
             (error) => {
                 console.error("Error getting driver's location:", error);
                 // Fallback to a default location if geolocation fails
-                setDriverLocation({ lat: 36.569, lng: -121.950 });
+                setDriverLocation({ lat: seller?.location.lat || 36.58, lng: seller?.location.lng || -121.94 });
             }
         );
-    }, []);
+    }, [seller]);
 
     useEffect(() => {
         fetchDriverLocation();
@@ -72,7 +78,10 @@ export default function DriverDashboard() {
     return (
         <div className="container mx-auto px-4 py-8">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4">
-                <h1 className="text-3xl font-bold font-headline">Driver Dashboard</h1>
+                <div>
+                    <h1 className="text-3xl font-bold font-headline">Driver Dashboard</h1>
+                    {seller && <p className="text-lg text-muted-foreground">{seller.name}</p>}
+                </div>
                 <div className="flex items-center space-x-2">
                     <Switch id="active-status" checked={isActive} onCheckedChange={setIsActive} />
                     <Label htmlFor="active-status" className="text-lg">{isActive ? 'Active' : 'Inactive'}</Label>
@@ -91,7 +100,7 @@ export default function DriverDashboard() {
                         <CardContent>
                             <div className="h-[480px] w-full rounded-lg overflow-hidden">
                                 {mapCenter ? (
-                                    <MapView center={mapCenter} markers={allMarkers} zoom={13} />
+                                    <MapView center={mapCenter} markers={allMarkers} zoom={14} />
                                 ) : (
                                     <div className="w-full h-full bg-muted rounded-lg flex flex-col items-center justify-center text-center p-4 relative">
                                         <p className="font-semibold z-10">Fetching your location...</p>

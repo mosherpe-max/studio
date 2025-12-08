@@ -52,8 +52,8 @@ export interface UserProfile {
 export const sellers: Seller[] = [
   {
     id: '1',
-    name: 'Augusta National Golf Club',
-    location: { lat: 33.5023, lng: -82.0225 },
+    name: 'Birdie Golf Course',
+    location: { lat: 36.58, lng: -121.94 },
     status: 'active',
   },
 ];
@@ -64,10 +64,30 @@ export const menus: Record<string, MenuItem[]> = {
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
     { id: 'an-item-4', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
+  ],
+  '2': [
+    { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
+    { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
+    { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
+    { id: 'an-item-4', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
   ]
 };
 
-export const orders: Order[] = [];
+export const orders: Order[] = [
+    {
+        id: 'order-1',
+        sellerId: '1',
+        buyerLocation: { lat: 36.575, lng: -121.948 },
+        status: 'In Progress',
+        items: [
+            { itemId: 'an-item-3', quantity: 2 },
+            { itemId: 'an-item-1', quantity: 1 },
+        ],
+        driverLocation: { lat: 36.58, lng: -121.94 },
+        total: 12.42,
+        createdAt: new Date().toISOString(),
+    }
+];
 
 export const dailySales: DailySale[] = [
     { date: '2024-07-28', userId: 'seller-admin', transactions: 15, sales: 450.75 },
