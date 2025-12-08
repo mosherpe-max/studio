@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -85,7 +84,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc, getDocs, query, limit, deleteDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc } from 'firebase/firestore';
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
@@ -149,7 +148,6 @@ function AdminDashboardContent() {
     async function checkAdminStatus() {
       if (isUserLoading) return;
       if (!user) {
-        // No user is logged in, redirect to the login page.
         router.push('/admin/login');
         return;
       }
@@ -164,34 +162,32 @@ function AdminDashboardContent() {
       }
       
       try {
-        // First, check if the current user is an admin.
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
         const docSnap = await getDoc(adminDocRef);
 
         if (docSnap.exists()) {
-          // User is a confirmed admin.
           setAuthStatus('admin');
         } else {
-          // User is not an admin. Check if they should be the first one.
           const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
           const q = query(rolesCollectionRef, limit(1));
           const collectionSnap = await getDocs(q);
 
           if (collectionSnap.empty) {
-            // No admins exist at all, this user can become the first.
             setAuthStatus('first-admin');
           } else {
-            // Admins exist, but this user is not one of them.
             setAuthStatus('no-admin');
           }
         }
       } catch (error) {
         console.error("Permission check failed:", error);
-        setAuthStatus('no-admin'); // Default to no-admin on error
+        setAuthStatus('no-admin');
       }
     }
-    checkAdminStatus();
-  }, [user, firestore, isUserLoading, router, toast]);
+
+    if (authStatus === 'loading' && !isUserLoading) {
+      checkAdminStatus();
+    }
+  }, [user, firestore, isUserLoading, router, toast, authStatus]);
 
 
   const adminRolesQuery = useMemoFirebase(() => {
@@ -298,12 +294,10 @@ function AdminDashboardContent() {
     };
   
     if (editingSeller) {
-      // Update existing seller
       const sellerRef = doc(firestore, 'sellers', editingSeller.id);
       updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
-      // Create new seller with sequential ID
       const currentSellers = sellers || [];
       const highestId = currentSellers.reduce((maxId, seller) => {
         const currentId = parseInt(seller.id, 10);
@@ -311,13 +305,9 @@ function AdminDashboardContent() {
       }, 0);
       const nextId = String(highestId + 1);
   
-      // Create a document reference with the new sequential ID
       const newDocRef = doc(firestore, 'sellers', nextId);
-      
-      // The document data must also contain the ID to be read back consistently
       const newSellerData = { ...sellerData, id: nextId };
   
-      // Set the document with the specific ID
       setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
       
       toast({ title: 'Seller Created', description: `${values.name} has been added with ID ${nextId}.` });
@@ -351,7 +341,6 @@ function AdminDashboardContent() {
     }
 
     if (editingUser) {
-        // Update user profile in Firestore
         const userRef = doc(firestore, 'users', editingUser.uid);
         const updatedProfile: Partial<UserProfile> = {
             courseId: values.courseId,
@@ -361,7 +350,6 @@ function AdminDashboardContent() {
         };
         updateDocumentNonBlocking(userRef, updatedProfile);
         toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
-
     } else {
         const tempPassword = Math.random().toString(36).slice(-16);
         try {
@@ -379,7 +367,6 @@ function AdminDashboardContent() {
             };
 
             const newUserRef = doc(firestore, 'users', newUser.uid);
-            // This needs to use setDoc, not setDocumentNonBlocking, to await the result before proceeding
             await setDoc(newUserRef, userProfile);
             
             toast({
@@ -405,15 +392,13 @@ function AdminDashboardContent() {
                 }
             }
             toast({ variant: 'destructive', title: 'Creation Failed', description });
-            return; // Stop execution on failure
+            return;
         } finally {
-             // IMPORTANT: Re-authenticate the admin user. This is a workaround for client-side user creation.
              if (auth.currentUser?.email !== adminUser.email) {
-                // This is a simplified re-login. A real app would securely manage credentials.
-                // For this prototype, we assume the admin's original credentials are not available
-                // and they might need to log in again if their session is lost.
-                // A better flow would be to refresh the token if possible.
-                await auth.updateCurrentUser(adminUser);
+                await signOut(auth);
+                // In a real app, you would re-authenticate the admin securely.
+                // For this prototype, we'll rely on the user to log back in if the session is lost.
+                router.push('/admin/login');
             }
         }
     }
@@ -450,22 +435,9 @@ function AdminDashboardContent() {
   }
 
   function deleteUser(userToDelete: UserProfile) {
-    if (!firestore || !auth) return;
-    
-    // Note: Deleting from Auth is a sensitive operation and ideally done on a backend.
-    // This implementation attempts it from the client but may run into permission issues
-    // if the admin user does not have sufficient privileges to delete other users.
-    // A Cloud Function is the recommended, more secure approach for this.
-    
+    if (!firestore) return;
     const userRef = doc(firestore, 'users', userToDelete.uid);
-    
-    // First, delete the Firestore document.
     deleteDocumentNonBlocking(userRef);
-
-    // This part is for show in the prototype, as client-side deletion of other users is not typically allowed.
-    // In a real app, a Cloud Function would be triggered by the Firestore document deletion
-    // to handle the Auth user deletion.
-    
     toast({
       title: 'User Profile Deleted',
       description: `The user profile for ${userToDelete.email} has been removed from the database. Auth user deletion would require a backend function.`,
@@ -509,11 +481,10 @@ function AdminDashboardContent() {
     });
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
-    // After creating the first admin, transition their status to 'admin'
     if (authStatus === 'first-admin') {
       setTimeout(() => {
         setAuthStatus('admin');
-      }, 1500); // Give Firestore a moment to sync
+      }, 1500); 
     }
   }
 
@@ -1052,7 +1023,7 @@ function AdminDashboardContent() {
             <CardHeader>
               <CardTitle>Manage Users</CardTitle>
               <CardDescription>
-                Create new users and assign them to a course.
+                Create, view, and manage all registered users in the application.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -1162,7 +1133,7 @@ function AdminDashboardContent() {
                  ) : (
                     <TableRow>
                         <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                            No users found. Add one to get started.
+                            No users found in the database. Add one to get started.
                         </TableCell>
                     </TableRow>
                  )}
@@ -1292,9 +1263,5 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
-  // This wrapper component ensures that the hooks are used within the client boundary.
-  // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
-
-    
