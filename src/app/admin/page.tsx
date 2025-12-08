@@ -279,7 +279,8 @@ function AdminDashboardContent() {
       // Calculate the next sequential ID
       const highestId = sellers.reduce((maxId, seller) => {
         const currentId = parseInt(seller.id, 10);
-        return currentId > maxId ? currentId : maxId;
+        // Ensure we only consider valid numbers
+        return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
       }, 0);
       const nextId = String(highestId + 1);
 

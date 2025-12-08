@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "KoopAdmin": {
@@ -108,7 +109,7 @@
           "params": [
             {
               "name": "sellerId",
-              "description": "The unique, sequential numeric ID for the seller, stored as a string."
+              "description": "The unique, sequential numeric ID for the seller, stored as a string (e.g. '1', '2', '3')."
             }
           ]
         }
