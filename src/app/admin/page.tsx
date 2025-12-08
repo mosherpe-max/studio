@@ -263,7 +263,7 @@ function AdminDashboardContent() {
   }
 
   async function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
-    if (!firestore || !sellers) return;
+    if (!firestore) return;
   
     const sellerData = {
       name: values.name,
@@ -274,12 +274,12 @@ function AdminDashboardContent() {
     if (editingSeller) {
       // Update existing seller
       const sellerRef = doc(firestore, 'sellers', editingSeller.id);
-      // The `id` field should not be updated, so we don't include it in `sellerData`
       updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
       // Create new seller with sequential ID
-      const highestId = sellers.reduce((maxId, seller) => {
+      const currentSellers = sellers || [];
+      const highestId = currentSellers.reduce((maxId, seller) => {
         const currentId = parseInt(seller.id, 10);
         return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
       }, 0);
@@ -288,13 +288,13 @@ function AdminDashboardContent() {
       // Create a document reference with the new sequential ID
       const newDocRef = doc(firestore, 'sellers', nextId);
       
-      // The document data should also contain the ID
+      // The document data must also contain the ID to be read back consistently
       const newSellerData = { ...sellerData, id: nextId };
   
       // Set the document with the specific ID
       setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
       
-      toast({ title: 'Seller Created', description: `${values.name} has been added.` });
+      toast({ title: 'Seller Created', description: `${values.name} has been added with ID ${nextId}.` });
     }
   
     sellerForm.reset();
@@ -1091,5 +1091,7 @@ export default function AdminDashboard() {
   // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
+
+    
 
     
