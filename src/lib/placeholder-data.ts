@@ -47,12 +47,6 @@ export interface User {
 
 export const sellers: Seller[] = [
   {
-    id: '1',
-    name: 'Birdie Golf Course',
-    location: { lat: 36.5683, lng: -121.9496 },
-    status: 'active',
-  },
-  {
     id: '2',
     name: 'Augusta National Golf Club',
     location: { lat: 33.5023, lng: -82.0225 },
@@ -61,14 +55,6 @@ export const sellers: Seller[] = [
 ];
 
 export const menus: Record<string, MenuItem[]> = {
-  '1': [
-    { id: 'pb-item-1', name: 'Craft IPA', description: 'A refreshing local India Pale Ale.', price: 8.50, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
-    { id: 'pb-item-6', name: 'Transfusion', description: 'A classic golf course cocktail with vodka, grape juice, and ginger ale.', price: 12.00, category: 'cocktails', image: 'https://picsum.photos/seed/cocktail1/200/200' },
-    { id: 'pb-item-2', name: 'Classic Hot Dog', description: 'All-beef frank served with your choice of toppings.', price: 6.00, category: 'snacks', image: 'https://picsum.photos/seed/hotdog1/200/200' },
-    { id: 'pb-item-3', name: 'Gatorade', description: 'Cool Blue or Fruit Punch.', price: 4.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink1/200/200' },
-    { id: 'pb-item-4', name: 'Pretzel Twists', description: 'Salty, crunchy, and satisfying.', price: 3.00, category: 'snacks', image: 'https://picsum.photos/seed/snack1/200/200' },
-    { id: 'pb-item-5', name: 'Domestic Lager', description: 'A light, crisp, and easy-drinking beer.', price: 7.00, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
-  ],
   '2': [
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
@@ -77,33 +63,7 @@ export const menus: Record<string, MenuItem[]> = {
   ]
 };
 
-export const orders: Order[] = [
-  {
-    id: 'order-123',
-    sellerId: '1',
-    buyerLocation: { lat: 36.571, lng: -121.952 },
-    status: 'In Progress',
-    items: [
-      { itemId: 'pb-item-1', quantity: 2 },
-      { itemId: 'pb-item-2', quantity: 1 }
-    ],
-    driverLocation: { lat: 36.569, lng: -121.950 },
-    total: 23.00,
-    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString()
-  },
-  {
-    id: 'order-456',
-    sellerId: '1',
-    buyerLocation: { lat: 36.578, lng: -121.948 },
-    status: 'Placed',
-    items: [
-      { itemId: 'pb-item-3', quantity: 4 }
-    ],
-    driverLocation: { lat: 36.569, lng: -121.950 },
-    total: 16.00,
-    createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString()
-  }
-];
+export const orders: Order[] = [];
 
 export const dailySales: DailySale[] = [
     { date: '2024-07-28', userId: 'seller-admin', transactions: 15, sales: 450.75 },
@@ -114,7 +74,6 @@ export const dailySales: DailySale[] = [
 ];
 
 export const users: User[] = [
-    { id: 'driver@pebble.com', courseId: '1', role: 'Driver', firstName: 'John', lastName: 'Driver', status: 'active' },
     { id: 'seller@pebble.com', courseId: '1', role: 'Seller', firstName: 'Jane', lastName: 'Seller', status: 'active' },
     { id: 'driver@augusta.com', courseId: '2', role: 'Driver', firstName: 'Jim', lastName: 'Driver', status: 'inactive' },
 ];

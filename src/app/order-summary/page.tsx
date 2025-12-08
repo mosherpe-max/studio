@@ -8,10 +8,10 @@ import { ArrowLeft, CreditCard } from 'lucide-react';
 
 // This is a mock implementation. In a real app, cart data would come from a state manager.
 const MOCK_CART = [
-  { itemId: 'pb-item-1', quantity: 2 },
-  { itemId: 'pb-item-3', quantity: 1 },
+  { itemId: 'an-item-1', quantity: 2 },
+  { itemId: 'an-item-3', quantity: 1 },
 ];
-const MOCK_SELLER_ID = '1';
+const MOCK_SELLER_ID = '2';
 
 export default function OrderSummaryPage() {
   const menu = getMenuBySellerId(MOCK_SELLER_ID);

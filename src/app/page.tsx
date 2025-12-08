@@ -48,7 +48,7 @@ export default function HomePage() {
           </p>
           <div className="mt-8 flex justify-center gap-4">
             <Button size="lg" asChild className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              <Link href="/sellers/1/menu">
+              <Link href="/sellers/2/menu">
                 View Sample Menu
                 <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
@@ -148,7 +148,3 @@ export default function HomePage() {
     </div>
   );
 }
-
-    
-
-    

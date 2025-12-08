@@ -15,7 +15,7 @@ import { Skeleton } from "../ui/skeleton";
 const navLinks = [
   { href: "/#features", label: "Features" },
   { href: "/#pricing", label: "Pricing" },
-  { href: "/sellers/1/menu", label: "Demo Menu" },
+  { href: "/sellers/2/menu", label: "Demo Menu" },
 ];
 
 const adminLinks = [
@@ -32,7 +32,9 @@ export function Header() {
 
   const handleSignOut = async () => {
     try {
-      await signOut(auth);
+      if(auth) {
+        await signOut(auth);
+      }
       // After signing out, redirect to the homepage.
       router.push('/');
     } catch (error) {
@@ -64,7 +66,7 @@ export function Header() {
           </Button>
         ))}
         <Button asChild style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-foreground)' }}>
-          <Link href="/sellers/1/menu">Get Started</Link>
+          <Link href="/sellers/2/menu">Get Started</Link>
         </Button>
       </nav>
     );
