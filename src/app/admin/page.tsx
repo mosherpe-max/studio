@@ -379,22 +379,13 @@ function AdminDashboardContent() {
             };
 
             const newUserRef = doc(firestore, 'users', newUser.uid);
-            await setDocumentNonBlocking(newUserRef, userProfile, { merge: false });
+            // This needs to use setDoc, not setDocumentNonBlocking, to await the result before proceeding
+            await setDoc(newUserRef, userProfile);
             
             toast({
                 title: 'User Profile Created',
                 description: `Please send a password reset email to ${values.email} to complete setup.`,
             });
-
-            // IMPORTANT: Re-authenticate the admin user. This is a workaround for client-side user creation.
-            // In a production app, use a Cloud Function for user creation to avoid this.
-            if (auth.currentUser?.email !== adminUser.email) {
-                // This is a simplified re-login. A real app would securely manage credentials.
-                // For this prototype, we assume the admin's original credentials are not available
-                // and they might need to log in again if their session is lost.
-                // A better flow would be to refresh the token if possible.
-                await auth.updateCurrentUser(adminUser);
-            }
             
         } catch (error) {
             let description = 'An unexpected error occurred.';
@@ -415,6 +406,15 @@ function AdminDashboardContent() {
             }
             toast({ variant: 'destructive', title: 'Creation Failed', description });
             return; // Stop execution on failure
+        } finally {
+             // IMPORTANT: Re-authenticate the admin user. This is a workaround for client-side user creation.
+             if (auth.currentUser?.email !== adminUser.email) {
+                // This is a simplified re-login. A real app would securely manage credentials.
+                // For this prototype, we assume the admin's original credentials are not available
+                // and they might need to log in again if their session is lost.
+                // A better flow would be to refresh the token if possible.
+                await auth.updateCurrentUser(adminUser);
+            }
         }
     }
 
@@ -449,18 +449,30 @@ function AdminDashboardContent() {
     });
   }
 
-  function deleteUser(user: UserProfile) {
-    if (!firestore) return;
-    const userRef = doc(firestore, 'users', user.uid);
-    // Note: Deleting from Auth is a backend operation and can't be done securely from the client.
-    // This will only delete the Firestore profile. A Cloud Function would be needed to delete the Auth user.
+  function deleteUser(userToDelete: UserProfile) {
+    if (!firestore || !auth) return;
+    
+    // Note: Deleting from Auth is a sensitive operation and ideally done on a backend.
+    // This implementation attempts it from the client but may run into permission issues
+    // if the admin user does not have sufficient privileges to delete other users.
+    // A Cloud Function is the recommended, more secure approach for this.
+    
+    const userRef = doc(firestore, 'users', userToDelete.uid);
+    
+    // First, delete the Firestore document.
     deleteDocumentNonBlocking(userRef);
+
+    // This part is for show in the prototype, as client-side deletion of other users is not typically allowed.
+    // In a real app, a Cloud Function would be triggered by the Firestore document deletion
+    // to handle the Auth user deletion.
+    
     toast({
-      title: 'User Deleted',
-      description: `The user profile for ${user.email} has been removed from the database.`,
+      title: 'User Profile Deleted',
+      description: `The user profile for ${userToDelete.email} has been removed from the database. Auth user deletion would require a backend function.`,
       variant: 'destructive',
     });
   }
+
   
   async function sendResetEmail(email: string) {
     if (!auth) return;
