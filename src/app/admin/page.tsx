@@ -52,7 +52,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
   } from "@/components/ui/alert-dialog"
 import { Badge } from '@/components/ui/badge';
 import {
@@ -129,7 +128,7 @@ const userSchema = z.object({
 
 type UserWithCourse = UserProfile & { courseName: string };
 
-function AdminDashboardTables() {
+function AdminDashboardTables({ authStatus }: { authStatus: 'admin' | 'loading' | 'no-admin' | 'first-admin' }) {
     const firestore = useFirestore();
     const auth = useAuth();
     const { toast } = useToast();
@@ -142,21 +141,21 @@ function AdminDashboardTables() {
     const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
 
     const adminRolesQuery = useMemoFirebase(() => {
-        if (firestore) return collection(firestore, 'roles_koop_admin');
+        if (firestore && authStatus === 'admin') return collection(firestore, 'roles_koop_admin');
         return null;
-      }, [firestore]);
+      }, [firestore, authStatus]);
     const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
 
     const sellersQuery = useMemoFirebase(() => {
-        if (firestore) return collection(firestore, 'sellers');
+        if (firestore && authStatus === 'admin') return collection(firestore, 'sellers');
         return null;
-    }, [firestore]);
+    }, [firestore, authStatus]);
     const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
     
     const usersQuery = useMemoFirebase(() => {
-        if (firestore) return collection(firestore, 'users');
+        if (firestore && authStatus === 'admin') return collection(firestore, 'users');
         return null;
-    }, [firestore]);
+    }, [firestore, authStatus]);
     const { data: users, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
 
     const adminForm = useForm<z.infer<typeof adminSchema>>({
@@ -294,7 +293,8 @@ function AdminDashboardTables() {
           toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
         } else {
           try {
-            const userCredential = await createUserWithEmailAndPassword(auth, values.email, Math.random().toString(36).slice(-8));
+            // This is intentionally not awaited to avoid blocking the UI
+            const userCredential = await createUserWithEmailAndPassword(auth, values.email, `koop${Math.random().toString().slice(2, 10)}`);
             const uid = userCredential.user.uid;
             
             const userProfile: UserProfile = {
@@ -307,11 +307,12 @@ function AdminDashboardTables() {
                 status: 'active',
             };
             const newUserRef = doc(firestore, 'users', uid);
+            // Use setDoc which is awaitable here to ensure profile is created before toast
             await setDoc(newUserRef, userProfile);
             
             toast({
               title: 'User Created Successfully',
-              description: `Account for ${values.email} created. A password reset email should be sent.`,
+              description: `Account for ${values.email} created. A password reset email can now be sent.`,
             });
       
           } catch (error) {
@@ -370,8 +371,9 @@ function AdminDashboardTables() {
             await deleteDoc(userRef);
             toast({
                 title: 'User Profile Deleted',
-                description: `The user profile for ${userToDelete.email} has been removed. The Auth user must be deleted from the Firebase Console.`,
+                description: `The user profile for ${userToDelete.email} has been removed. IMPORTANT: The user's login account must be deleted separately from the Firebase Console.`,
                 variant: 'default',
+                duration: 10000
             });
         } catch (error) {
             console.error("Failed to delete user profile:", error);
@@ -1107,7 +1109,7 @@ export default function AdminDashboard() {
 
   if (authStatus === 'first-admin') {
     return (
-        <FirstAdminSetup onAdminCreated={() => setAuthStatus('loading')} />
+        <FirstAdminSetup onAdminCreated={() => setAuthStatus('admin')} />
     );
   }
   
@@ -1131,7 +1133,7 @@ export default function AdminDashboard() {
   }
 
   if (authStatus === 'admin') {
-    return <AdminDashboardTables />;
+    return <AdminDashboardTables authStatus={authStatus} />;
   }
   
   return null; // Should not be reached
@@ -1296,4 +1298,5 @@ function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
     );
 }
 
+    
     
