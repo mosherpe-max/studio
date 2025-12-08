@@ -76,7 +76,7 @@ import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
 } from '@/firebase/non-blocking-updates';
-import { Seller } from '@/lib/placeholder-data';
+import type { Seller } from '@/lib/placeholder-data';
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
@@ -272,20 +272,26 @@ function AdminDashboardContent() {
     };
   
     if (editingSeller) {
+      // Update existing seller
       const sellerRef = doc(firestore, 'sellers', editingSeller.id);
+      // The `id` field should not be updated, so we don't include it in `sellerData`
       updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
-      // Calculate the next sequential ID
+      // Create new seller with sequential ID
       const highestId = sellers.reduce((maxId, seller) => {
         const currentId = parseInt(seller.id, 10);
-        // Ensure we only consider valid numbers
         return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
       }, 0);
       const nextId = String(highestId + 1);
-
-      const newSellerData = { ...sellerData, id: nextId };
+  
+      // Create a document reference with the new sequential ID
       const newDocRef = doc(firestore, 'sellers', nextId);
+      
+      // The document data should also contain the ID
+      const newSellerData = { ...sellerData, id: nextId };
+  
+      // Set the document with the specific ID
       setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
       
       toast({ title: 'Seller Created', description: `${values.name} has been added.` });
@@ -1085,3 +1091,5 @@ export default function AdminDashboard() {
   // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
+
+    
