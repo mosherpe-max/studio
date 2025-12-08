@@ -31,7 +31,6 @@ import {
   Edit,
 } from 'lucide-react';
 import {
-  users as initialUsers,
   User,
 } from '@/lib/placeholder-data';
 import {
@@ -117,10 +116,11 @@ function AdminDashboardContent() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
+  const router = useRouter();
 
   const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
   
-  const [users, setUsers] = useState<User[]>(initialUsers);
+  const [users, setUsers] = useState<User[]>([]);
   const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
@@ -130,35 +130,51 @@ function AdminDashboardContent() {
   useEffect(() => {
     async function checkAdminStatus() {
       if (isUserLoading) return;
-      if (!user || !firestore) {
+      if (!user) {
+        // No user is logged in, redirect to the login page.
+        router.push('/admin/login');
+        return;
+      }
+      if (!firestore) {
         setAuthStatus('no-admin');
+        toast({
+            variant: "destructive",
+            title: "Error",
+            description: "Firestore service is not available.",
+        });
         return;
       }
       
       try {
+        // First, check if the current user is an admin.
         const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
         const docSnap = await getDoc(adminDocRef);
 
         if (docSnap.exists()) {
+          // User is a confirmed admin.
           setAuthStatus('admin');
         } else {
+          // User is not an admin. Check if they should be the first one.
           const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
           const q = query(rolesCollectionRef, limit(1));
           const collectionSnap = await getDocs(q);
 
           if (collectionSnap.empty) {
+            // No admins exist at all, this user can become the first.
             setAuthStatus('first-admin');
           } else {
+            // Admins exist, but this user is not one of them.
             setAuthStatus('no-admin');
           }
         }
       } catch (error) {
-        console.error("Permission check failed, assuming non-admin:", error);
-        setAuthStatus('no-admin');
+        console.error("Permission check failed:", error);
+        setAuthStatus('no-admin'); // Default to no-admin on error
       }
     }
     checkAdminStatus();
-  }, [user, firestore, isUserLoading]);
+  }, [user, firestore, isUserLoading, router, toast]);
+
 
   const adminRolesQuery = useMemoFirebase(() => {
     if (firestore && authStatus === 'admin') {
@@ -260,9 +276,10 @@ function AdminDashboardContent() {
       updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
-      const newDocRef = await addDoc(collection(firestore, 'sellers'), sellerData);
+      const newDocRef = collection(firestore, 'sellers');
+      const addedDoc = await addDoc(newDocRef, sellerData);
       // After creating, update it to include its own ID.
-      updateDocumentNonBlocking(newDocRef, { id: newDocRef.id });
+      updateDocumentNonBlocking(doc(firestore, 'sellers', addedDoc.id), { id: addedDoc.id });
       toast({ title: 'Seller Created', description: `${values.name} has been added.` });
     }
   
@@ -345,10 +362,11 @@ function AdminDashboardContent() {
     });
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
+    // After creating the first admin, transition their status to 'admin'
     if (authStatus === 'first-admin') {
       setTimeout(() => {
         setAuthStatus('admin');
-      }, 1500); 
+      }, 1500); // Give Firestore a moment to sync
     }
   }
 
@@ -363,7 +381,7 @@ function AdminDashboardContent() {
     });
   }
 
-  if (authStatus === 'loading') {
+  if (authStatus === 'loading' || isUserLoading) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -382,7 +400,7 @@ function AdminDashboardContent() {
               Create the First Administrator
             </CardTitle>
             <CardDescription>
-              The system is ready, but there are no administrators yet. Create the initial admin account. If you are logged in, your details may be pre-filled.
+              Welcome! To secure your application, create the first administrator account. Your user details have been pre-filled.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -415,6 +433,8 @@ function AdminDashboardContent() {
                             <Input
                               placeholder="User's unique Firebase ID"
                               {...field}
+                              readOnly
+                              className="bg-muted"
                             />
                           </FormControl>
                           <FormMessage />
@@ -432,6 +452,8 @@ function AdminDashboardContent() {
                               type="email"
                               placeholder="admin@koop.com"
                               {...field}
+                              readOnly
+                              className="bg-muted"
                             />
                           </FormControl>
                           <FormMessage />
@@ -488,26 +510,26 @@ function AdminDashboardContent() {
           </CardHeader>
           <CardContent>
             <p>You are not authorized to view this page.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Please contact a system administrator to request access or log in.</p>
-            <Button asChild className="mt-4">
-              <a href="/admin/login">Go to Login</a>
+            <p className="mt-2 text-sm text-muted-foreground">Please contact a system administrator to request access or log in with an admin account.</p>
+            <Button asChild className="mt-4" onClick={() => router.push('/admin/login')}>
+              <span>Go to Login</span>
             </Button>
           </CardContent>
         </Card>
       </div>
     );
   }
-
-  const usersWithCourseNames: UserWithCourse[] = users
+  
+  const usersWithCourseNames: UserWithCourse[] = (users && sellers ? users
     .map((user) => {
-      const seller = sellers?.find((s) => String(s.id) === String(user.courseId));
+      const seller = sellers.find((s) => String(s.id) === String(user.courseId));
       return { ...user, courseName: seller?.name || 'Unknown Course' };
     })
     .sort((a, b) => {
       const courseCompare = a.courseName.localeCompare(b.courseName);
       if (courseCompare !== 0) return courseCompare;
       return a.lastName.localeCompare(b.lastName);
-    });
+    }) : []);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -1051,17 +1073,7 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
-  const { isUserLoading, user } = useUser();
-
-  if (isUserLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  // The AdminDashboardContent component now handles all auth logic internally.
-  // We just need to ensure the user object is available for it to consume.
+  // This wrapper component ensures that the hooks are used within the client boundary.
+  // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }

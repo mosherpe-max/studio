@@ -43,13 +43,17 @@ export default function AdminLoginPage() {
     setIsLoggingIn(true);
     setError(null);
 
+    if (!auth) {
+        setError("Authentication service is not available.");
+        setIsLoggingIn(false);
+        return;
+    }
+
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      toast({
-        title: 'Login Successful',
-        description: 'Redirecting to dashboard...',
-      });
-      // On successful login, immediately redirect to the admin dashboard.
+      // On successful login, the useUser hook will update, triggering the useEffect
+      // to redirect to the admin dashboard. We don't need a toast here as the
+      // redirection is the primary feedback.
       router.push('/admin');
     } catch (loginError: unknown) {
       let errorMessage = 'An unexpected error occurred. Please try again.';
@@ -69,6 +73,11 @@ export default function AdminLoginPage() {
         }
       }
       setError(errorMessage);
+      toast({
+        variant: 'destructive',
+        title: 'Login Failed',
+        description: errorMessage,
+      });
       setIsLoggingIn(false);
     }
   };
