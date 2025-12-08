@@ -345,9 +345,9 @@ function AdminDashboardContent() {
       toast({ variant: 'destructive', title: 'Error', description: 'Services not initialized.' });
       return;
     }
-
+  
+    // If we are editing a user, we only update their Firestore document.
     if (editingUser) {
-      // Logic to update an existing user
       const userRef = doc(firestore, 'users', editingUser.uid);
       const updatedProfile: Partial<UserProfile> = {
         courseId: values.courseId,
@@ -358,12 +358,14 @@ function AdminDashboardContent() {
       updateDocumentNonBlocking(userRef, updatedProfile);
       toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
     } else {
-      // Logic to create a new user
+      // This is the logic for creating a new user.
       const tempPassword = Math.random().toString(36).slice(-8);
       try {
+        // Step 1: Create the user in Firebase Authentication.
         const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
         const uid = userCredential.user.uid;
         
+        // Step 2: If authentication is successful, create their profile in Firestore.
         const userProfile: UserProfile = {
             uid: uid,
             email: values.email,
@@ -374,31 +376,25 @@ function AdminDashboardContent() {
             status: 'active',
         };
         const newUserRef = doc(firestore, 'users', uid);
-        // Use setDoc for creating/overwriting the user profile.
-        await setDoc(newUserRef, userProfile);
+        await setDoc(newUserRef, userProfile); // Using await to ensure profile is created before toast.
+        
         toast({
-          title: 'User Created',
-          description: `User account for ${values.email} created. Please have them reset their password.`,
+          title: 'User Created Successfully',
+          description: `Account for ${values.email} created. A password reset email should be sent.`,
         });
+  
       } catch (error) {
+        // Step 3: Handle specific errors.
         if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
+          // This is the critical part: if the email exists, inform the admin clearly.
           toast({
-            title: 'User Exists in Auth',
-            description: 'This user already has a login. Creating their database profile now.',
+            variant: 'destructive',
+            title: 'User Creation Failed',
+            description: `A login account with the email ${values.email} already exists. To manage this user, you must first delete their existing login from the Firebase Console, then add them again here.`,
+            duration: 10000, // Give more time to read.
           });
-          // This is the key part: if auth user exists, we still need to create their DB profile
-          // But we don't know their UID on the client.
-          // The best practice is a backend function. The client-side workaround is to prompt admin
-          // to get the UID and add it manually.
-          // For this app, we will let the create profile fail silently for now, but notify the admin.
-          // A better solution would be to create a cloud function to handle this.
-           toast({
-                variant: 'destructive',
-                title: 'Manual Action Required',
-                description: `Could not automatically get UID for ${values.email}. You may need to add their profile data in Firestore manually.`,
-           });
-
         } else {
+          // Handle other errors (e.g., weak password, network issues).
           toast({
             variant: 'destructive',
             title: 'Creation Failed',
@@ -407,7 +403,8 @@ function AdminDashboardContent() {
         }
       }
     }
-
+  
+    // Close dialog and reset form after submission.
     setIsUserDialogOpen(false);
     userForm.reset();
     setEditingUser(null);
