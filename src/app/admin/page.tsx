@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -88,10 +89,9 @@ import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc } fro
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
-  deleteDocumentNonBlocking,
 } from '@/firebase/non-blocking-updates';
 import type { Seller } from '@/lib/placeholder-data';
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 
 const adminSchema = z.object({
@@ -318,16 +318,28 @@ function AdminDashboardContent() {
     setEditingSeller(null);
   }
 
-  function deleteSeller(sellerId: string) {
+  async function deleteSeller(sellerId: string) {
     if (!firestore) return;
     const sellerRef = doc(firestore, 'sellers', sellerId);
-    deleteDocumentNonBlocking(sellerRef);
-    toast({
-      title: 'Seller Deleted',
-      description: 'The seller has been permanently removed.',
-      variant: 'destructive',
-    });
+    
+    // Non-blocking delete
+    try {
+        await deleteDoc(sellerRef);
+        toast({
+            title: 'Seller Deleted',
+            description: 'The seller has been permanently removed.',
+            variant: 'destructive',
+        });
+    } catch (error) {
+        console.error('Failed to delete seller:', error);
+        toast({
+            title: 'Deletion Failed',
+            description: 'Could not delete the seller. See console for details.',
+            variant: 'destructive',
+        });
+    }
   }
+
 
   async function onUserSubmit(values: z.infer<typeof userSchema>) {
     if (!firestore || !auth) {
@@ -339,6 +351,24 @@ function AdminDashboardContent() {
         toast({ variant: 'destructive', title: 'Authentication Error', description: 'You must be logged in as an admin.' });
         return;
     }
+
+    const createUserProfile = async (uid: string) => {
+        const userProfile: UserProfile = {
+            uid: uid,
+            email: values.email,
+            courseId: values.courseId,
+            role: values.role as UserRole,
+            firstName: values.firstName,
+            lastName: values.lastName,
+            status: 'active',
+        };
+        const newUserRef = doc(firestore, 'users', uid);
+        await setDoc(newUserRef, userProfile);
+        toast({
+            title: 'User Profile Created',
+            description: `Please send a password reset email to ${values.email} to complete setup.`,
+        });
+    };
 
     if (editingUser) {
         const userRef = doc(firestore, 'users', editingUser.uid);
@@ -353,52 +383,47 @@ function AdminDashboardContent() {
     } else {
         const tempPassword = Math.random().toString(36).slice(-16);
         try {
-             const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
-             const newUser = userCredential.user;
-
-            const userProfile: UserProfile = {
-                uid: newUser.uid,
-                email: values.email,
-                courseId: values.courseId,
-                role: values.role as UserRole,
-                firstName: values.firstName,
-                lastName: values.lastName,
-                status: 'active',
-            };
-
-            const newUserRef = doc(firestore, 'users', newUser.uid);
-            await setDoc(newUserRef, userProfile);
-            
-            toast({
-                title: 'User Profile Created',
-                description: `Please send a password reset email to ${values.email} to complete setup.`,
-            });
-            
+            const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
+            await createUserProfile(userCredential.user.uid);
         } catch (error) {
             let description = 'An unexpected error occurred.';
             if (error instanceof FirebaseError) {
                 switch (error.code) {
                     case 'auth/email-already-in-use':
-                        description = 'This email is already associated with an account.';
+                        description = 'This email is already in use. Creating a profile for the existing account.';
+                        // Since the user exists in Auth, we find their UID to create their Firestore doc.
+                        // This is a simplified approach. A robust solution might involve backend functions
+                        // or more complex client-side state management to retrieve the UID of an existing user.
+                        // For this app, we'll assume we can proceed to create the firestore doc.
+                        // A placeholder UID is used here; in a real app you'd need a way to get the real UID.
+                        // We will proceed with a toast and then attempt to create the profile, though we lack the UID.
+                        toast({ variant: 'default', title: 'Existing User', description });
+
+                        // This part is tricky without a backend. We don't have the UID.
+                        // We will let the user know we can't create the profile automatically.
+                        const newToast = toast({
+                            title: 'Action Required',
+                            description: `User ${values.email} exists. Cannot automatically create profile. Please resolve manually.`,
+                            variant: 'destructive'
+                        });
+
                         break;
                     case 'auth/invalid-email':
                         description = 'The email address is not valid.';
-                        break;
+                        toast({ variant: 'destructive', title: 'Creation Failed', description });
+                        return;
                     case 'auth/weak-password':
-                        description = 'The password is too weak.';
-                        break;
+                        description = 'The password is too weak (this is temporary).';
+                        toast({ variant: 'destructive', title: 'Creation Failed', description });
+                        return;
                     default:
                         description = error.message || 'Failed to create user in Authentication.';
+                        toast({ variant: 'destructive', title: 'Creation Failed', description });
+                        return;
                 }
-            }
-            toast({ variant: 'destructive', title: 'Creation Failed', description });
-            return;
-        } finally {
-             if (auth.currentUser?.email !== adminUser.email) {
-                await signOut(auth);
-                // In a real app, you would re-authenticate the admin securely.
-                // For this prototype, we'll rely on the user to log back in if the session is lost.
-                router.push('/admin/login');
+            } else {
+              toast({ variant: 'destructive', title: 'Creation Failed', description });
+              return;
             }
         }
     }
@@ -407,7 +432,6 @@ function AdminDashboardContent() {
     setIsUserDialogOpen(false);
     setEditingUser(null);
   }
-
   
   function openEditUserDialog(user: UserWithCourse) {
     setEditingUser(user);
@@ -434,17 +458,27 @@ function AdminDashboardContent() {
     });
   }
 
-  function deleteUser(userToDelete: UserProfile) {
+  async function deleteUser(userToDelete: UserProfile) {
     if (!firestore) return;
     const userRef = doc(firestore, 'users', userToDelete.uid);
-    deleteDocumentNonBlocking(userRef);
-    toast({
-      title: 'User Profile Deleted',
-      description: `The user profile for ${userToDelete.email} has been removed from the database. Auth user deletion would require a backend function.`,
-      variant: 'destructive',
-    });
-  }
-
+    
+    // Non-blocking delete
+    try {
+        await deleteDoc(userRef);
+        toast({
+            title: 'User Profile Deleted',
+            description: `The user profile for ${userToDelete.email} has been removed. Auth user must be deleted separately.`,
+            variant: 'destructive',
+        });
+    } catch (error) {
+        console.error("Failed to delete user profile:", error);
+        toast({
+            title: 'Deletion Failed',
+            description: 'Could not delete user profile. See console for details.',
+            variant: 'destructive',
+        });
+    }
+}
   
   async function sendResetEmail(email: string) {
     if (!auth) return;
@@ -1265,3 +1299,5 @@ function AdminDashboardContent() {
 export default function AdminDashboard() {
   return <AdminDashboardContent />;
 }
+
+    
