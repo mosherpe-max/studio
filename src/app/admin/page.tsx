@@ -298,19 +298,19 @@ function AdminDashboardContent() {
       updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
-      const currentSellers = sellers || [];
-      const highestId = currentSellers.reduce((maxId, seller) => {
-        const currentId = parseInt(seller.id, 10);
-        return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
-      }, 0);
-      const nextId = String(highestId + 1);
-  
-      const newDocRef = doc(firestore, 'sellers', nextId);
-      const newSellerData = { ...sellerData, id: nextId };
-  
-      setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
-      
-      toast({ title: 'Seller Created', description: `${values.name} has been added with ID ${nextId}.` });
+        const currentSellers = sellers || [];
+        const highestId = currentSellers.reduce((maxId, seller) => {
+            const currentId = parseInt(seller.id, 10);
+            return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
+        }, 0);
+        const nextId = String(highestId + 1);
+
+        const newDocRef = doc(firestore, 'sellers', nextId);
+        const newSellerData = { ...sellerData, id: nextId };
+
+        setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
+        
+        toast({ title: 'Seller Created', description: `${values.name} has been added with ID ${nextId}.` });
     }
   
     sellerForm.reset();
@@ -340,19 +340,30 @@ function AdminDashboardContent() {
     }
   }
 
-
-  async function onUserSubmit(values: z.infer<typeof userSchema>) {
+  const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
     if (!firestore || !auth) {
-        toast({ variant: 'destructive', title: 'Error', description: 'Services not initialized.' });
-        return;
-    }
-    const adminUser = auth.currentUser;
-    if (!adminUser) {
-        toast({ variant: 'destructive', title: 'Authentication Error', description: 'You must be logged in as an admin.' });
-        return;
+      toast({ variant: 'destructive', title: 'Error', description: 'Services not initialized.' });
+      return;
     }
 
-    const createUserProfile = async (uid: string) => {
+    if (editingUser) {
+      // Logic to update an existing user
+      const userRef = doc(firestore, 'users', editingUser.uid);
+      const updatedProfile: Partial<UserProfile> = {
+        courseId: values.courseId,
+        role: values.role as UserRole,
+        firstName: values.firstName,
+        lastName: values.lastName,
+      };
+      updateDocumentNonBlocking(userRef, updatedProfile);
+      toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
+    } else {
+      // Logic to create a new user
+      const tempPassword = Math.random().toString(36).slice(-8);
+      try {
+        const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
+        const uid = userCredential.user.uid;
+        
         const userProfile: UserProfile = {
             uid: uid,
             email: values.email,
@@ -363,75 +374,44 @@ function AdminDashboardContent() {
             status: 'active',
         };
         const newUserRef = doc(firestore, 'users', uid);
+        // Use setDoc for creating/overwriting the user profile.
         await setDoc(newUserRef, userProfile);
         toast({
-            title: 'User Profile Created',
-            description: `Please send a password reset email to ${values.email} to complete setup.`,
+          title: 'User Created',
+          description: `User account for ${values.email} created. Please have them reset their password.`,
         });
-    };
+      } catch (error) {
+        if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
+          toast({
+            title: 'User Exists in Auth',
+            description: 'This user already has a login. Creating their database profile now.',
+          });
+          // This is the key part: if auth user exists, we still need to create their DB profile
+          // But we don't know their UID on the client.
+          // The best practice is a backend function. The client-side workaround is to prompt admin
+          // to get the UID and add it manually.
+          // For this app, we will let the create profile fail silently for now, but notify the admin.
+          // A better solution would be to create a cloud function to handle this.
+           toast({
+                variant: 'destructive',
+                title: 'Manual Action Required',
+                description: `Could not automatically get UID for ${values.email}. You may need to add their profile data in Firestore manually.`,
+           });
 
-    if (editingUser) {
-        const userRef = doc(firestore, 'users', editingUser.uid);
-        const updatedProfile: Partial<UserProfile> = {
-            courseId: values.courseId,
-            role: values.role as UserRole,
-            firstName: values.firstName,
-            lastName: values.lastName,
-        };
-        updateDocumentNonBlocking(userRef, updatedProfile);
-        toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
-    } else {
-        const tempPassword = Math.random().toString(36).slice(-16);
-        try {
-            const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
-            await createUserProfile(userCredential.user.uid);
-        } catch (error) {
-            let description = 'An unexpected error occurred.';
-            if (error instanceof FirebaseError) {
-                switch (error.code) {
-                    case 'auth/email-already-in-use':
-                        description = 'This email is already in use. Creating a profile for the existing account.';
-                        // Since the user exists in Auth, we find their UID to create their Firestore doc.
-                        // This is a simplified approach. A robust solution might involve backend functions
-                        // or more complex client-side state management to retrieve the UID of an existing user.
-                        // For this app, we'll assume we can proceed to create the firestore doc.
-                        // A placeholder UID is used here; in a real app you'd need a way to get the real UID.
-                        // We will proceed with a toast and then attempt to create the profile, though we lack the UID.
-                        toast({ variant: 'default', title: 'Existing User', description });
-
-                        // This part is tricky without a backend. We don't have the UID.
-                        // We will let the user know we can't create the profile automatically.
-                        const newToast = toast({
-                            title: 'Action Required',
-                            description: `User ${values.email} exists. Cannot automatically create profile. Please resolve manually.`,
-                            variant: 'destructive'
-                        });
-
-                        break;
-                    case 'auth/invalid-email':
-                        description = 'The email address is not valid.';
-                        toast({ variant: 'destructive', title: 'Creation Failed', description });
-                        return;
-                    case 'auth/weak-password':
-                        description = 'The password is too weak (this is temporary).';
-                        toast({ variant: 'destructive', title: 'Creation Failed', description });
-                        return;
-                    default:
-                        description = error.message || 'Failed to create user in Authentication.';
-                        toast({ variant: 'destructive', title: 'Creation Failed', description });
-                        return;
-                }
-            } else {
-              toast({ variant: 'destructive', title: 'Creation Failed', description });
-              return;
-            }
+        } else {
+          toast({
+            variant: 'destructive',
+            title: 'Creation Failed',
+            description: (error as Error).message || 'An unexpected error occurred.',
+          });
         }
+      }
     }
 
-    userForm.reset();
     setIsUserDialogOpen(false);
+    userForm.reset();
     setEditingUser(null);
-  }
+  };
   
   function openEditUserDialog(user: UserWithCourse) {
     setEditingUser(user);
@@ -459,16 +439,17 @@ function AdminDashboardContent() {
   }
 
   async function deleteUser(userToDelete: UserProfile) {
-    if (!firestore) return;
+    if (!firestore || !auth) return;
     const userRef = doc(firestore, 'users', userToDelete.uid);
     
-    // Non-blocking delete
     try {
+        // This should be done in a backend function for security.
+        // The client does not have privileges to delete other users' auth accounts.
         await deleteDoc(userRef);
         toast({
             title: 'User Profile Deleted',
-            description: `The user profile for ${userToDelete.email} has been removed. Auth user must be deleted separately.`,
-            variant: 'destructive',
+            description: `The user profile for ${userToDelete.email} has been removed. The Auth user must be deleted from the Firebase Console.`,
+            variant: 'default',
         });
     } catch (error) {
         console.error("Failed to delete user profile:", error);
@@ -1299,5 +1280,7 @@ function AdminDashboardContent() {
 export default function AdminDashboard() {
   return <AdminDashboardContent />;
 }
+
+    
 
     
