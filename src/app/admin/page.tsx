@@ -29,6 +29,7 @@ import {
   ShieldOff,
   UserPlus,
   Edit,
+  Trash2,
 } from 'lucide-react';
 import {
   User,
@@ -40,6 +41,17 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+  } from "@/components/ui/alert-dialog"
 import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
@@ -71,10 +83,11 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc, getDocs, query, limit, addDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, limit, deleteDoc } from 'firebase/firestore';
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
+  deleteDocumentNonBlocking,
 } from '@/firebase/non-blocking-updates';
 import type { Seller } from '@/lib/placeholder-data';
 
@@ -300,6 +313,17 @@ function AdminDashboardContent() {
     sellerForm.reset();
     setIsSellerDialogOpen(false);
     setEditingSeller(null);
+  }
+
+  function deleteSeller(sellerId: string) {
+    if (!firestore) return;
+    const sellerRef = doc(firestore, 'sellers', sellerId);
+    deleteDocumentNonBlocking(sellerRef);
+    toast({
+      title: 'Seller Deleted',
+      description: 'The seller has been permanently removed.',
+      variant: 'destructive',
+    });
   }
 
   function onUserSubmit(values: z.infer<typeof userSchema>) {
@@ -854,20 +878,48 @@ function AdminDashboardContent() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() => openEditSellerDialog(seller)}
-                            >
-                              Edit
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <AlertDialog>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" className="h-8 w-8 p-0">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onClick={() => openEditSellerDialog(seller)}
+                                >
+                                  <Edit className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <AlertDialogTrigger asChild>
+                                    <DropdownMenuItem
+                                      className="text-red-600"
+                                      onSelect={(e) => e.preventDefault()}
+                                    >
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                </AlertDialogTrigger>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                             <AlertDialogContent>
+                                <AlertDialogHeader>
+                                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    This action cannot be undone. This will permanently delete the seller
+                                    <span className="font-bold"> {seller.name}</span>.
+                                </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => deleteSeller(seller.id)}>
+                                    Continue
+                                </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
                       </TableCell>
                     </TableRow>
                   ))
@@ -1091,6 +1143,8 @@ export default function AdminDashboard() {
   // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
+
+    
 
     
 
