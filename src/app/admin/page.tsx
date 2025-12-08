@@ -32,7 +32,7 @@ import {
   Trash2,
   KeyRound,
 } from 'lucide-react';
-import {
+import type {
   UserProfile,
   UserRole,
 } from '@/lib/placeholder-data';
