@@ -70,7 +70,7 @@ type MenuItemWithStatus = MenuItem & { status: 'Available' | 'Unavailable' };
 
 const categories: (MenuItem['category'] | 'all')[] = ['all', 'beer', 'cocktails', 'soft-drinks', 'snacks'];
 
-const SELLER_ID = 1; // Assuming this dashboard is for Birdie Golf Course (sellerId: 1)
+const SELLER_ID = '1'; // Assuming this dashboard is for Birdie Golf Course (sellerId: '1')
 
 export default function SellerAdminDashboard() {
   const { toast } = useToast();
@@ -413,7 +413,7 @@ export default function SellerAdminDashboard() {
                   </TableCell>
                 </TableRow>
               ))}
-            </Body>
+            </TableBody>
           </Table>
         </CardContent>
       </Card>

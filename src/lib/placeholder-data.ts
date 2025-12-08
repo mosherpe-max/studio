@@ -17,7 +17,7 @@ export interface Seller {
 
 export interface Order {
     id: string;
-    sellerId: number;
+    sellerId: string;
     buyerLocation: { lat: number; lng: number };
     status: 'Placed' | 'In Progress' | 'Out for Delivery' | 'Delivered';
     items: {
@@ -80,7 +80,7 @@ export const menus: Record<string, MenuItem[]> = {
 export const orders: Order[] = [
   {
     id: 'order-123',
-    sellerId: 1,
+    sellerId: '1',
     buyerLocation: { lat: 36.571, lng: -121.952 },
     status: 'In Progress',
     items: [
@@ -93,7 +93,7 @@ export const orders: Order[] = [
   },
   {
     id: 'order-456',
-    sellerId: 1,
+    sellerId: '1',
     buyerLocation: { lat: 36.578, lng: -121.948 },
     status: 'Placed',
     items: [
@@ -119,14 +119,14 @@ export const users: User[] = [
     { id: 'driver@augusta.com', courseId: '2', role: 'Driver', firstName: 'Jim', lastName: 'Driver', status: 'inactive' },
 ];
 
-export const getMenuBySellerId = (sellerId: number | string): MenuItem[] => {
-  return menus[String(sellerId)] || [];
+export const getMenuBySellerId = (sellerId: string): MenuItem[] => {
+  return menus[sellerId] || [];
 }
 
 export const getOrderById = (orderId: string): Order | undefined => {
   return orders.find(o => o.id === orderId);
 }
 
-export const getSellerById = (sellerId: number | string): Seller | undefined => {
-  return sellers.find(s => s.id === String(sellerId));
+export const getSellerById = (sellerId: string): Seller | undefined => {
+  return sellers.find(s => s.id === sellerId);
 }

@@ -32,7 +32,7 @@ const CATEGORY_ORDER: MenuItem['category'][] = ['beer', 'cocktails', 'soft-drink
 
 function MenuPage() {
   const params = useParams();
-  const sellerId = parseInt(params.sellerId as string, 10);
+  const sellerId = params.sellerId as string;
   const seller = getSellerById(sellerId);
   const menu = getMenuBySellerId(sellerId);
   
