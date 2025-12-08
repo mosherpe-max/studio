@@ -1055,20 +1055,13 @@ function AdminDashboardTables() {
     )
 }
 
-function AdminDashboardContent() {
+export default function AdminDashboard() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
-  const { toast } = useToast();
   const router = useRouter();
 
   const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
-  const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
   
-  const adminForm = useForm<z.infer<typeof adminSchema>>({
-    resolver: zodResolver(adminSchema),
-    defaultValues: { uid: '', email: '', firstName: '', lastName: '' },
-  });
-
   useEffect(() => {
     async function checkAdminStatus() {
       if (isUserLoading || !firestore) return;
@@ -1102,41 +1095,6 @@ function AdminDashboardContent() {
     checkAdminStatus();
   }, [user, firestore, isUserLoading, router]);
 
-  useEffect(() => {
-    if (isKoopAdminDialogOpen && user && authStatus === 'first-admin') {
-      adminForm.reset({
-        uid: user.uid,
-        email: user.email || '',
-        firstName: '',
-        lastName: '',
-      });
-    } else if (!isKoopAdminDialogOpen) {
-      adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
-    }
-  }, [isKoopAdminDialogOpen, user, authStatus, adminForm]);
-
-  function onAdminSubmit(values: z.infer<typeof adminSchema>) {
-    if (!firestore) return;
-    const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
-    const adminData = {
-      id: values.uid,
-      username: values.email.split('@')[0],
-      email: values.email,
-      firstName: values.firstName,
-      lastName: values.lastName,
-      isActive: true,
-    };
-    setDocumentNonBlocking(newAdminRef, adminData, { merge: true });
-    toast({
-      title: 'Koop Admin Added',
-      description: `${values.firstName} ${values.lastName} is now an admin.`,
-    });
-    adminForm.reset();
-    setIsKoopAdminDialogOpen(false);
-    if (authStatus === 'first-admin') {
-      setAuthStatus('loading'); // This will trigger a re-check and transition to 'admin'
-    }
-  }
 
   if (authStatus === 'loading' || isUserLoading) {
     return (
@@ -1149,112 +1107,7 @@ function AdminDashboardContent() {
 
   if (authStatus === 'first-admin') {
     return (
-      <div className="container mx-auto px-4 py-8 text-center">
-        <Card className="mx-auto max-w-lg">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-center gap-2">
-              <UserPlus className="h-8 w-8 text-primary" />
-              Create the First Administrator
-            </CardTitle>
-            <CardDescription>
-              Welcome! To secure your application, create the first administrator account. Your user details have been pre-filled.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Dialog
-              open={isKoopAdminDialogOpen}
-              onOpenChange={setIsKoopAdminDialogOpen}
-            >
-              <DialogTrigger asChild>
-                <Button size="lg" onClick={() => setIsKoopAdminDialogOpen(true)}>Get Started</Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Add First Koop Admin</DialogTitle>
-                  <DialogDescription>
-                    Enter the User ID, email, and name for the first administrator.
-                  </DialogDescription>
-                </DialogHeader>
-                <Form {...adminForm}>
-                  <form
-                    onSubmit={adminForm.handleSubmit(onAdminSubmit)}
-                    className="space-y-4 py-4"
-                  >
-                    <FormField
-                      control={adminForm.control}
-                      name="uid"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Firebase UID</FormLabel>
-                          <FormControl>
-                            <Input
-                              placeholder="User's unique Firebase ID"
-                              {...field}
-                              readOnly
-                              className="bg-muted"
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={adminForm.control}
-                      name="email"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Email</FormLabel>
-                          <FormControl>
-                            <Input
-                              type="email"
-                              placeholder="admin@koop.com"
-                              {...field}
-                              readOnly
-                              className="bg-muted"
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <div className="grid grid-cols-2 gap-4">
-                      <FormField
-                        control={adminForm.control}
-                        name="firstName"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>First Name</FormLabel>
-                            <FormControl>
-                              <Input placeholder="Jane" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={adminForm.control}
-                        name="lastName"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Last Name</FormLabel>
-                            <FormControl>
-                              <Input placeholder="Doe" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-                    <DialogFooter>
-                      <Button type="submit">Create First Admin</Button>
-                    </DialogFooter>
-                  </form>
-                </Form>
-              </DialogContent>
-            </Dialog>
-          </CardContent>
-        </Card>
-      </div>
+        <FirstAdminSetup onAdminCreated={() => setAuthStatus('loading')} />
     );
   }
   
@@ -1284,7 +1137,163 @@ function AdminDashboardContent() {
   return null; // Should not be reached
 }
 
-export default function AdminDashboard() {
-  return <AdminDashboardContent />;
+function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
+    const { user } = useUser();
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(true);
+
+    const adminForm = useForm<z.infer<typeof adminSchema>>({
+        resolver: zodResolver(adminSchema),
+        defaultValues: {
+            uid: user?.uid || '',
+            email: user?.email || '',
+            firstName: '',
+            lastName: '',
+        },
+    });
+
+    useEffect(() => {
+        if(user) {
+            adminForm.reset({
+                uid: user.uid,
+                email: user.email || '',
+                firstName: '',
+                lastName: '',
+            });
+        }
+    }, [user, adminForm]);
+
+
+    function onAdminSubmit(values: z.infer<typeof adminSchema>) {
+        if (!firestore) return;
+        const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
+        const adminData = {
+          id: values.uid,
+          username: values.email.split('@')[0],
+          email: values.email,
+          firstName: values.firstName,
+          lastName: values.lastName,
+          isActive: true,
+        };
+        setDocumentNonBlocking(newAdminRef, adminData, { merge: true });
+        toast({
+          title: 'Koop Admin Added',
+          description: `${values.firstName} ${values.lastName} is now an admin.`,
+        });
+        adminForm.reset();
+        setIsKoopAdminDialogOpen(false);
+        onAdminCreated();
+    }
+    
+    return (
+        <div className="container mx-auto px-4 py-8 text-center">
+            <Card className="mx-auto max-w-lg">
+            <CardHeader>
+                <CardTitle className="flex items-center justify-center gap-2">
+                <UserPlus className="h-8 w-8 text-primary" />
+                Create the First Administrator
+                </CardTitle>
+                <CardDescription>
+                Welcome! To secure your application, create the first administrator account. Your user details have been pre-filled.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                <Dialog
+                open={isKoopAdminDialogOpen}
+                onOpenChange={setIsKoopAdminDialogOpen}
+                >
+                <DialogTrigger asChild>
+                    <Button size="lg">Get Started</Button>
+                </DialogTrigger>
+                <DialogContent>
+                    <DialogHeader>
+                    <DialogTitle>Add First Koop Admin</DialogTitle>
+                    <DialogDescription>
+                        Enter the User ID, email, and name for the first administrator.
+                    </DialogDescription>
+                    </DialogHeader>
+                    <Form {...adminForm}>
+                    <form
+                        onSubmit={adminForm.handleSubmit(onAdminSubmit)}
+                        className="space-y-4 py-4"
+                    >
+                        <FormField
+                        control={adminForm.control}
+                        name="uid"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>Firebase UID</FormLabel>
+                            <FormControl>
+                                <Input
+                                placeholder="User's unique Firebase ID"
+                                {...field}
+                                readOnly
+                                className="bg-muted"
+                                />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                        <FormField
+                        control={adminForm.control}
+                        name="email"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>Email</FormLabel>
+                            <FormControl>
+                                <Input
+                                type="email"
+                                placeholder="admin@koop.com"
+                                {...field}
+                                readOnly
+                                className="bg-muted"
+                                />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                        <div className="grid grid-cols-2 gap-4">
+                        <FormField
+                            control={adminForm.control}
+                            name="firstName"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>First Name</FormLabel>
+                                <FormControl>
+                                <Input placeholder="Jane" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={adminForm.control}
+                            name="lastName"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Last Name</FormLabel>
+                                <FormControl>
+                                <Input placeholder="Doe" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        </div>
+                        <DialogFooter>
+                        <Button type="submit">Create First Admin</Button>
+                        </DialogFooter>
+                    </form>
+                    </Form>
+                </DialogContent>
+                </Dialog>
+            </CardContent>
+            </Card>
+        </div>
+    );
 }
 
+    
