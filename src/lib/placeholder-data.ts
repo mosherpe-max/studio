@@ -9,7 +9,7 @@ export interface MenuItem {
 }
 
 export interface Seller {
-  id: number;
+  id: string;
   name: string;
   location: { lat: number; lng: number };
   status: 'active' | 'inactive';
@@ -38,7 +38,7 @@ export interface DailySale {
 
 export interface User {
   id: string;
-  courseId: number;
+  courseId: string;
   role: 'Driver' | 'Seller';
   firstName: string;
   lastName: string;
@@ -47,21 +47,21 @@ export interface User {
 
 export const sellers: Seller[] = [
   {
-    id: 1,
+    id: '1',
     name: 'Pebble Beach Golf Links',
     location: { lat: 36.5683, lng: -121.9496 },
     status: 'active',
   },
   {
-    id: 2,
+    id: '2',
     name: 'Augusta National Golf Club',
     location: { lat: 33.5023, lng: -82.0225 },
     status: 'active',
   },
 ];
 
-export const menus: Record<number, MenuItem[]> = {
-  1: [
+export const menus: Record<string, MenuItem[]> = {
+  '1': [
     { id: 'pb-item-1', name: 'Craft IPA', description: 'A refreshing local India Pale Ale.', price: 8.50, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
     { id: 'pb-item-6', name: 'Transfusion', description: 'A classic golf course cocktail with vodka, grape juice, and ginger ale.', price: 12.00, category: 'cocktails', image: 'https://picsum.photos/seed/cocktail1/200/200' },
     { id: 'pb-item-2', name: 'Classic Hot Dog', description: 'All-beef frank served with your choice of toppings.', price: 6.00, category: 'snacks', image: 'https://picsum.photos/seed/hotdog1/200/200' },
@@ -69,7 +69,7 @@ export const menus: Record<number, MenuItem[]> = {
     { id: 'pb-item-4', name: 'Pretzel Twists', description: 'Salty, crunchy, and satisfying.', price: 3.00, category: 'snacks', image: 'https://picsum.photos/seed/snack1/200/200' },
     { id: 'pb-item-5', name: 'Domestic Lager', description: 'A light, crisp, and easy-drinking beer.', price: 7.00, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
   ],
-  2: [
+  '2': [
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
@@ -114,19 +114,19 @@ export const dailySales: DailySale[] = [
 ];
 
 export const users: User[] = [
-    { id: 'driver@pebble.com', courseId: 1, role: 'Driver', firstName: 'John', lastName: 'Driver', status: 'active' },
-    { id: 'seller@pebble.com', courseId: 1, role: 'Seller', firstName: 'Jane', lastName: 'Seller', status: 'active' },
-    { id: 'driver@augusta.com', courseId: 2, role: 'Driver', firstName: 'Jim', lastName: 'Driver', status: 'inactive' },
+    { id: 'driver@pebble.com', courseId: '1', role: 'Driver', firstName: 'John', lastName: 'Driver', status: 'active' },
+    { id: 'seller@pebble.com', courseId: '1', role: 'Seller', firstName: 'Jane', lastName: 'Seller', status: 'active' },
+    { id: 'driver@augusta.com', courseId: '2', role: 'Driver', firstName: 'Jim', lastName: 'Driver', status: 'inactive' },
 ];
 
-export const getMenuBySellerId = (sellerId: number): MenuItem[] => {
-  return menus[sellerId] || [];
+export const getMenuBySellerId = (sellerId: number | string): MenuItem[] => {
+  return menus[String(sellerId)] || [];
 }
 
 export const getOrderById = (orderId: string): Order | undefined => {
   return orders.find(o => o.id === orderId);
 }
 
-export const getSellerById = (sellerId: number): Seller | undefined => {
-  return sellers.find(s => s.id === sellerId);
+export const getSellerById = (sellerId: number | string): Seller | undefined => {
+  return sellers.find(s => s.id === String(sellerId));
 }

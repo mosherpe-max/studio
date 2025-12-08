@@ -71,7 +71,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc, getDocs, query, limit, addDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, limit, addDoc, setDoc } from 'firebase/firestore';
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
@@ -263,7 +263,7 @@ function AdminDashboardContent() {
   }
 
   async function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
-    if (!firestore) return;
+    if (!firestore || !sellers) return;
   
     const sellerData = {
       name: values.name,
@@ -276,10 +276,17 @@ function AdminDashboardContent() {
       updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
-      const newDocRef = collection(firestore, 'sellers');
-      const addedDoc = await addDoc(newDocRef, sellerData);
-      // After creating, update it to include its own ID.
-      updateDocumentNonBlocking(doc(firestore, 'sellers', addedDoc.id), { id: addedDoc.id });
+      // Calculate the next sequential ID
+      const highestId = sellers.reduce((maxId, seller) => {
+        const currentId = parseInt(seller.id, 10);
+        return currentId > maxId ? currentId : maxId;
+      }, 0);
+      const nextId = String(highestId + 1);
+
+      const newSellerData = { ...sellerData, id: nextId };
+      const newDocRef = doc(firestore, 'sellers', nextId);
+      setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
+      
       toast({ title: 'Seller Created', description: `${values.name} has been added.` });
     }
   
@@ -297,7 +304,7 @@ function AdminDashboardContent() {
         setUsers(prev => prev.map(u => u.id === editingUser.id ? {
             ...u,
             id: values.userId,
-            courseId: Number(selectedSeller.id),
+            courseId: selectedSeller.id,
             role: values.role as 'Driver' | 'Seller',
             firstName: values.firstName,
             lastName: values.lastName,
@@ -307,7 +314,7 @@ function AdminDashboardContent() {
         // Create new user
         const newUser: User = {
             id: values.userId,
-            courseId: Number(selectedSeller.id),
+            courseId: selectedSeller.id,
             role: values.role as 'Driver' | 'Seller',
             firstName: values.firstName,
             lastName: values.lastName,
