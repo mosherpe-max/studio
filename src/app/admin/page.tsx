@@ -129,35 +129,951 @@ const userSchema = z.object({
 
 type UserWithCourse = UserProfile & { courseName: string };
 
+function AdminDashboardTables() {
+    const firestore = useFirestore();
+    const auth = useAuth();
+    const { toast } = useToast();
+    const { user } = useUser();
+
+    const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
+    const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
+    const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
+    const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
+    const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
+
+    const adminRolesQuery = useMemoFirebase(() => {
+        if (firestore) return collection(firestore, 'roles_koop_admin');
+        return null;
+      }, [firestore]);
+    const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
+
+    const sellersQuery = useMemoFirebase(() => {
+        if (firestore) return collection(firestore, 'sellers');
+        return null;
+    }, [firestore]);
+    const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
+    
+    const usersQuery = useMemoFirebase(() => {
+        if (firestore) return collection(firestore, 'users');
+        return null;
+    }, [firestore]);
+    const { data: users, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+    const adminForm = useForm<z.infer<typeof adminSchema>>({
+        resolver: zodResolver(adminSchema),
+        defaultValues: { uid: '', email: '', firstName: '', lastName: '' },
+    });
+    
+    const sellerForm = useForm<z.infer<typeof sellerSchema>>({
+        resolver: zodResolver(sellerSchema),
+        defaultValues: { name: '', lat: 0, lng: 0 },
+    });
+    
+    const userForm = useForm<z.infer<typeof userSchema>>({
+        resolver: zodResolver(userSchema),
+        defaultValues: {
+            uid: '',
+            email: '',
+            courseId: '',
+            role: '',
+            firstName: '',
+            lastName: '',
+        },
+    });
+
+    useEffect(() => {
+        if (!isKoopAdminDialogOpen) {
+          adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
+        }
+    }, [isKoopAdminDialogOpen, adminForm]);
+
+    useEffect(() => {
+        if (isUserDialogOpen) {
+          if (editingUser) {
+            userForm.reset({
+              uid: editingUser.uid,
+              email: editingUser.email,
+              courseId: editingUser.courseId,
+              role: editingUser.role,
+              firstName: editingUser.firstName,
+              lastName: editingUser.lastName,
+            });
+          }
+        } else {
+          userForm.reset({ uid: '', email: '', courseId: '', role: '', firstName: '', lastName: '' });
+          setEditingUser(null);
+        }
+    }, [isUserDialogOpen, editingUser, userForm]);
+
+    function openEditSellerDialog(seller: Seller) {
+        setEditingSeller(seller);
+        sellerForm.reset({
+          name: seller.name,
+          lat: seller.location.lat,
+          lng: seller.location.lng,
+        });
+        setIsSellerDialogOpen(true);
+    }
+    
+    function openNewSellerDialog() {
+        setEditingSeller(null);
+        sellerForm.reset({ name: '', lat: 0, lng: 0 });
+        setIsSellerDialogOpen(true);
+    }
+
+    async function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
+        if (!firestore) return;
+      
+        const sellerData = {
+          name: values.name,
+          location: { lat: values.lat, lng: values.lng },
+          status: editingSeller?.status || 'active',
+        };
+      
+        if (editingSeller) {
+          const sellerRef = doc(firestore, 'sellers', editingSeller.id);
+          updateDocumentNonBlocking(sellerRef, sellerData);
+          toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
+        } else {
+            const currentSellers = sellers || [];
+            const highestId = currentSellers.reduce((maxId, seller) => {
+                const currentId = parseInt(seller.id, 10);
+                return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
+            }, 0);
+            const nextId = String(highestId + 1);
+    
+            const newDocRef = doc(firestore, 'sellers', nextId);
+            const newSellerData = { ...sellerData, id: nextId };
+    
+            setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
+            
+            toast({ title: 'Seller Created', description: `${values.name} has been added with ID ${nextId}.` });
+        }
+      
+        sellerForm.reset();
+        setIsSellerDialogOpen(false);
+        setEditingSeller(null);
+    }
+
+    async function deleteSeller(sellerId: string) {
+        if (!firestore) return;
+        const sellerRef = doc(firestore, 'sellers', sellerId);
+        
+        try {
+            await deleteDoc(sellerRef);
+            toast({
+                title: 'Seller Deleted',
+                description: 'The seller has been permanently removed.',
+                variant: 'destructive',
+            });
+        } catch (error) {
+            console.error('Failed to delete seller:', error);
+            toast({
+                title: 'Deletion Failed',
+                description: 'Could not delete the seller. See console for details.',
+                variant: 'destructive',
+            });
+        }
+    }
+
+    const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
+        if (!firestore || !auth) {
+          toast({ variant: 'destructive', title: 'Error', description: 'Services not initialized.' });
+          return;
+        }
+      
+        if (editingUser) {
+          const userRef = doc(firestore, 'users', editingUser.uid);
+          const updatedProfile: Partial<UserProfile> = {
+            courseId: values.courseId,
+            role: values.role as UserRole,
+            firstName: values.firstName,
+            lastName: values.lastName,
+          };
+          updateDocumentNonBlocking(userRef, updatedProfile);
+          toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
+        } else {
+          try {
+            const userCredential = await createUserWithEmailAndPassword(auth, values.email, Math.random().toString(36).slice(-8));
+            const uid = userCredential.user.uid;
+            
+            const userProfile: UserProfile = {
+                uid: uid,
+                email: values.email,
+                courseId: values.courseId,
+                role: values.role as UserRole,
+                firstName: values.firstName,
+                lastName: values.lastName,
+                status: 'active',
+            };
+            const newUserRef = doc(firestore, 'users', uid);
+            await setDoc(newUserRef, userProfile);
+            
+            toast({
+              title: 'User Created Successfully',
+              description: `Account for ${values.email} created. A password reset email should be sent.`,
+            });
+      
+          } catch (error) {
+            if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
+              toast({
+                variant: 'destructive',
+                title: 'User Creation Failed',
+                description: `A login account with the email ${values.email} already exists. To manage this user, you must first delete their existing login from the Firebase Console, then add them again here.`,
+                duration: 10000,
+              });
+            } else {
+              toast({
+                variant: 'destructive',
+                title: 'Creation Failed',
+                description: (error as Error).message || 'An unexpected error occurred.',
+              });
+            }
+          }
+        }
+      
+        setIsUserDialogOpen(false);
+        userForm.reset();
+        setEditingUser(null);
+    };
+
+    function openEditUserDialog(user: UserWithCourse) {
+        setEditingUser(user);
+        const selectedSeller = sellers?.find(s => s.id === user.courseId);
+        userForm.reset({
+          uid: user.uid,
+          email: user.email,
+          courseId: selectedSeller?.id || '',
+          role: user.role,
+          firstName: user.firstName,
+          lastName: user.lastName,
+        });
+        setIsUserDialogOpen(true);
+    }
+    
+    function toggleUserStatus(user: UserProfile) {
+        if (!firestore) return;
+        const userRef = doc(firestore, 'users', user.uid);
+        const newStatus = user.status === 'active' ? 'inactive' : 'active';
+        updateDocumentNonBlocking(userRef, { status: newStatus });
+        toast({
+            title: 'User Status Updated',
+            description: `${user.firstName} is now ${newStatus}.`
+        });
+    }
+
+    async function deleteUser(userToDelete: UserProfile) {
+        if (!firestore || !auth) return;
+        const userRef = doc(firestore, 'users', userToDelete.uid);
+        
+        try {
+            await deleteDoc(userRef);
+            toast({
+                title: 'User Profile Deleted',
+                description: `The user profile for ${userToDelete.email} has been removed. The Auth user must be deleted from the Firebase Console.`,
+                variant: 'default',
+            });
+        } catch (error) {
+            console.error("Failed to delete user profile:", error);
+            toast({
+                title: 'Deletion Failed',
+                description: 'Could not delete user profile. See console for details.',
+                variant: 'destructive',
+            });
+        }
+    }
+      
+    async function sendResetEmail(email: string) {
+        if (!auth) return;
+        try {
+            await sendPasswordResetEmail(auth, email);
+            toast({
+                title: "Password Reset Email Sent",
+                description: `An email has been sent to ${email} with instructions.`,
+            });
+        } catch(error) {
+            toast({
+                variant: "destructive",
+                title: "Failed to Send Email",
+                description: (error as Error).message || "An unknown error occurred.",
+            });
+        }
+    }
+
+    function onAdminSubmit(values: z.infer<typeof adminSchema>) {
+        if (!firestore) return;
+        const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
+        const adminData = {
+          id: values.uid,
+          username: values.email.split('@')[0],
+          email: values.email,
+          firstName: values.firstName,
+          lastName: values.lastName,
+          isActive: true,
+        };
+        setDocumentNonBlocking(newAdminRef, adminData, { merge: true });
+        toast({
+          title: 'Koop Admin Added',
+          description: `${values.firstName} ${values.lastName} is now an admin.`,
+        });
+        adminForm.reset();
+        setIsKoopAdminDialogOpen(false);
+    }
+    
+    function toggleAdminStatus(admin: KoopAdmin) {
+        if (!firestore) return;
+        const adminRef = doc(firestore, 'roles_koop_admin', admin.id);
+        const newStatus = !admin.isActive;
+        updateDocumentNonBlocking(adminRef, { isActive: newStatus });
+        toast({
+          title: `Admin Status Updated`,
+          description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.`,
+        });
+    }
+
+    const usersWithCourseNames: UserWithCourse[] = (users && sellers ? users
+        .map((user) => {
+          const seller = sellers.find((s) => String(s.id) === String(user.courseId));
+          return { ...user, courseName: seller?.name || 'Unknown Course' };
+        })
+        .sort((a, b) => {
+          const courseCompare = a.courseName.localeCompare(b.courseName);
+          if (courseCompare !== 0) return courseCompare;
+          return a.lastName.localeCompare(b.lastName);
+        }) : []);
+
+    return (
+        <div className="container mx-auto px-4 py-8">
+            <div className="mb-6 flex items-center justify-between">
+            <h1 className="font-headline text-3xl font-bold">Admin Dashboard</h1>
+            </div>
+
+            <div className="space-y-8">
+            <Card className="shadow-lg">
+                <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                    <CardTitle>Koop Administrators</CardTitle>
+                    <CardDescription>
+                    Manage global administrators for the Koop platform.
+                    </CardDescription>
+                </div>
+                <Dialog
+                    open={isKoopAdminDialogOpen}
+                    onOpenChange={setIsKoopAdminDialogOpen}
+                >
+                    <DialogTrigger asChild>
+                    <Button>
+                        <PlusCircle className="mr-2 h-4 w-4" /> Add Koop Admin
+                    </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Add New Koop Admin</DialogTitle>
+                        <DialogDescription>
+                        Enter the new admin's Firebase UID and details.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Form {...adminForm}>
+                        <form
+                        onSubmit={adminForm.handleSubmit(onAdminSubmit)}
+                        className="space-y-4 py-4"
+                        >
+                        <FormField
+                            control={adminForm.control}
+                            name="uid"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Firebase UID</FormLabel>
+                                <FormControl>
+                                <Input
+                                    placeholder="User's unique Firebase ID"
+                                    {...field}
+                                />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={adminForm.control}
+                            name="email"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Email</FormLabel>
+                                <FormControl>
+                                <Input
+                                    type="email"
+                                    placeholder="admin@koop.com"
+                                    {...field}
+                                />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <div className="grid grid-cols-2 gap-4">
+                            <FormField
+                            control={adminForm.control}
+                            name="firstName"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>First Name</FormLabel>
+                                <FormControl>
+                                    <Input placeholder="Jane" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                            <FormField
+                            control={adminForm.control}
+                            name="lastName"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Last Name</FormLabel>
+                                <FormControl>
+                                    <Input placeholder="Doe" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button type="submit">Save Admin</Button>
+                        </DialogFooter>
+                        </form>
+                    </Form>
+                    </DialogContent>
+                </Dialog>
+                </CardHeader>
+                <CardContent>
+                <Table>
+                    <TableHeader>
+                    <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>UID</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                    {isAdminRolesLoading ? (
+                        <TableRow>
+                        <TableCell colSpan={5} className="text-center">
+                            <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                        </TableCell>
+                        </TableRow>
+                    ) : koopAdmins && koopAdmins.length > 0 ? (
+                        koopAdmins.map((admin) => (
+                        <TableRow key={admin.id}>
+                            <TableCell className="font-medium">
+                            {admin.firstName} {admin.lastName}
+                            </TableCell>
+                            <TableCell>{admin.email}</TableCell>
+                            <TableCell>
+                            <code className='text-xs'>{admin.id}</code>
+                            </TableCell>
+                            <TableCell>
+                            <Badge
+                                variant={admin.isActive ? 'default' : 'secondary'}
+                                className={cn({
+                                'bg-green-500 text-white': admin.isActive,
+                                'bg-gray-500 text-white': !admin.isActive,
+                                })}
+                            >
+                                {admin.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => toggleAdminStatus(admin)}
+                                disabled={admin.id === user?.uid}
+                            >
+                                {admin.isActive ? (
+                                <ShieldOff className="h-4 w-4 text-red-600" />
+                                ) : (
+                                <ShieldCheck className="h-4 w-4 text-green-600" />
+                                )}
+                                <span className="sr-only">
+                                {admin.isActive ? 'Deactivate' : 'Activate'}
+                                </span>
+                            </Button>
+                            </TableCell>
+                        </TableRow>
+                        ))
+                    ) : (
+                        <TableRow>
+                        <TableCell
+                            colSpan={5}
+                            className="py-8 text-center text-muted-foreground"
+                        >
+                        No administrators found. Add one to get started.
+                        </TableCell>
+                        </TableRow>
+                    )}
+                    </TableBody>
+                </Table>
+                </CardContent>
+            </Card>
+
+            <Card className="shadow-lg">
+                <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                    <CardTitle>Manage Sellers</CardTitle>
+                    <CardDescription>
+                    View, edit, or create new course sellers.
+                    </CardDescription>
+                </div>
+                <Dialog
+                    open={isSellerDialogOpen}
+                    onOpenChange={setIsSellerDialogOpen}
+                >
+                    <DialogTrigger asChild>
+                    <Button onClick={openNewSellerDialog}>
+                        <PlusCircle className="mr-2 h-4 w-4" /> Create Seller
+                    </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>
+                        {editingSeller ? 'Edit Seller' : 'Create New Seller'}
+                        </DialogTitle>
+                        <DialogDescription>
+                        {editingSeller
+                            ? 'Update the details for this seller.'
+                            : 'Fill out the details for the new course seller.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Form {...sellerForm}>
+                        <form
+                        onSubmit={sellerForm.handleSubmit(onSellerSubmit)}
+                        className="grid gap-4 py-4"
+                        >
+                        <FormField
+                            control={sellerForm.control}
+                            name="name"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Course Name</FormLabel>
+                                <FormControl>
+                                <Input
+                                    placeholder="e.g. Pine Valley Golf Club"
+                                    {...field}
+                                />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <div className="grid grid-cols-2 gap-4">
+                            <FormField
+                            control={sellerForm.control}
+                            name="lat"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Latitude</FormLabel>
+                                <FormControl>
+                                    <Input
+                                    type="number"
+                                    step="any"
+                                    placeholder="39.90"
+                                    {...field}
+                                    />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                            <FormField
+                            control={sellerForm.control}
+                            name="lng"
+                            render={({ field }) => (
+                                <FormItem>
+                                <FormLabel>Longitude</FormLabel>
+                                <FormControl>
+                                    <Input
+                                    type="number"
+                                    step="any"
+                                    placeholder="-74.92"
+                                    {...field}
+                                    />
+                                </FormControl>
+                                <FormMessage />
+                                </FormItem>
+                            )}
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button type="submit">Save Seller</Button>
+                        </DialogFooter>
+                        </form>
+                    </Form>
+                    </DialogContent>
+                </Dialog>
+                </CardHeader>
+                <CardContent>
+                <Table>
+                    <TableHeader>
+                    <TableRow>
+                        <TableHead>Course Name</TableHead>
+                        <TableHead>Seller ID</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                    {isSellersLoading ? (
+                        <TableRow>
+                        <TableCell colSpan={4} className="text-center">
+                            <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                        </TableCell>
+                        </TableRow>
+                    ) : sellers && sellers.length > 0 ? (
+                        sellers.map((seller) => (
+                        <TableRow key={seller.id}>
+                            <TableCell className="font-medium">{seller.name}</TableCell>
+                            <TableCell>
+                            <code>{seller.id}</code>
+                            </TableCell>
+                            <TableCell>
+                            <Badge
+                                className={cn({
+                                'bg-green-500 text-white': seller.status === 'active',
+                                'bg-gray-500 text-white':
+                                    seller.status === 'inactive',
+                                })}
+                            >
+                                {seller.status === 'active' ? 'Active' : 'Inactive'}
+                            </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                            <AlertDialog>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8 w-8 p-0">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                    <DropdownMenuItem
+                                        onClick={() => openEditSellerDialog(seller)}
+                                    >
+                                        <Edit className="mr-2 h-4 w-4" />
+                                        Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <AlertDialogTrigger asChild>
+                                        <DropdownMenuItem
+                                        className="text-red-600"
+                                        onSelect={(e) => e.preventDefault()}
+                                        >
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        Delete
+                                        </DropdownMenuItem>
+                                    </AlertDialogTrigger>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        This action cannot be undone. This will permanently delete the seller
+                                        <span className="font-bold"> {seller.name}</span>.
+                                    </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => deleteSeller(seller.id)}>
+                                        Continue
+                                    </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                            </TableCell>
+                        </TableRow>
+                        ))
+                    ) : (
+                        <TableRow>
+                        <TableCell
+                            colSpan={4}
+                            className="py-8 text-center text-muted-foreground"
+                        >
+                            No sellers found. Add one to get started.
+                        </TableCell>
+                        </TableRow>
+                    )}
+                    </TableBody>
+                </Table>
+                </CardContent>
+            </Card>
+
+            <Dialog open={isUserDialogOpen} onOpenChange={setIsUserDialogOpen}>
+                <Card className="shadow-lg">
+                <CardHeader>
+                    <CardTitle>Manage Users</CardTitle>
+                    <CardDescription>
+                    Create, view, and manage all registered users in the application.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                    <div className="flex justify-end">
+                        <Button onClick={() => setIsUserDialogOpen(true)}>
+                        <PlusCircle className="mr-2 h-4 w-4" /> Add User
+                        </Button>
+                    </div>
+                    <Separator />
+                    <Table>
+                    <TableHeader>
+                        <TableRow>
+                        <TableHead>Course</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead>Role</TableHead>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                    {isUsersLoading ? (
+                        <TableRow>
+                        <TableCell colSpan={6} className="text-center">
+                            <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+                        </TableCell>
+                        </TableRow>
+                    ) : usersWithCourseNames.length > 0 ? (
+                        usersWithCourseNames.map((user) => (
+                        <TableRow key={user.uid}>
+                            <TableCell className="font-medium">
+                            {user.courseName}
+                            </TableCell>
+                            <TableCell>
+                            {user.email}
+                            </TableCell>
+                            <TableCell>{user.role}</TableCell>
+                            <TableCell>
+                            {user.firstName} {user.lastName}
+                            </TableCell>
+                            <TableCell>
+                            <Badge
+                                className={cn({
+                                'bg-green-500 text-white': user.status === 'active',
+                                'bg-gray-500 text-white': user.status === 'inactive',
+                                })}
+                            >
+                                {user.status === 'active' ? 'Active' : 'Inactive'}
+                            </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                            <AlertDialog>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8 w-8 p-0">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => openEditUserDialog(user)}>
+                                        <Edit className="mr-2 h-4 w-4" />
+                                        <span>Edit</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => sendResetEmail(user.email)}>
+                                        <KeyRound className="mr-2 h-4 w-4" />
+                                        <span>Send Password Reset</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => toggleUserStatus(user)}>
+                                        {user.status === 'active' ? (
+                                        <ShieldOff className="mr-2 h-4 w-4" />
+                                        ) : (
+                                        <ShieldCheck className="mr-2 h-4 w-4" />
+                                        )}
+                                        <span>{user.status === 'active' ? 'Deactivate' : 'Activate'}</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <AlertDialogTrigger asChild>
+                                        <DropdownMenuItem
+                                        className="text-red-600"
+                                        onSelect={(e) => e.preventDefault()}
+                                        >
+                                        <Trash2 className="mr-2 h-4 w-4" />
+                                        Delete User
+                                        </DropdownMenuItem>
+                                    </AlertDialogTrigger>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        This action cannot be undone. This will permanently delete the user account for
+                                        <span className="font-bold"> {user.email}</span>.
+                                    </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => deleteUser(user)}>
+                                        Continue
+                                    </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                            </TableCell>
+                        </TableRow>
+                        ))
+                    ) : (
+                        <TableRow>
+                            <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                                No users found in the database. Add one to get started.
+                            </TableCell>
+                        </TableRow>
+                    )}
+                    </TableBody>
+                    </Table>
+                </CardContent>
+                </Card>
+
+                <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{editingUser ? 'Edit User' : 'Add New User'}</DialogTitle>
+                    <DialogDescription>
+                    {editingUser ? 'Update the details for this user.' : 'Fill out the form to add a new user.'}
+                    </DialogDescription>
+                </DialogHeader>
+                <Form {...userForm}>
+                    <form
+                        onSubmit={userForm.handleSubmit(onUserSubmit)}
+                        className="space-y-6 py-4"
+                    >
+                        <div className="grid grid-cols-1 gap-6">
+                        <FormField
+                            control={userForm.control}
+                            name="courseId"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Course Name</FormLabel>
+                                <Select
+                                onValueChange={field.onChange}
+                                defaultValue={field.value}
+                                >
+                                <FormControl>
+                                    <SelectTrigger>
+                                    <SelectValue placeholder="Select a course" />
+                                    </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                    {sellers?.map((seller) => (
+                                    <SelectItem key={seller.id} value={seller.id}>
+                                        {seller.name}
+                                    </SelectItem>
+                                    ))}
+                                </SelectContent>
+                                </Select>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={userForm.control}
+                            name="email"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>User Email</FormLabel>
+                                <FormControl>
+                                <Input placeholder="e.g. driver@pebble.com" {...field} disabled={!!editingUser} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={userForm.control}
+                            name="role"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Role</FormLabel>
+                                <Select
+                                onValueChange={field.onChange}
+                                defaultValue={field.value}
+                                >
+                                <FormControl>
+                                    <SelectTrigger>
+                                    <SelectValue placeholder="Select a role" />
+                                    </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                    <SelectItem value="Driver">Driver</SelectItem>
+                                    <SelectItem value="Seller">Seller</SelectItem>
+                                </SelectContent>
+                                </Select>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        </div>
+                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                        <FormField
+                            control={userForm.control}
+                            name="firstName"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>First Name</FormLabel>
+                                <FormControl>
+                                <Input placeholder="John" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={userForm.control}
+                            name="lastName"
+                            render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Last Name</FormLabel>                        <FormControl>
+                                <Input placeholder="Doe" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                            )}
+                        />
+                        </div>
+                        <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setIsUserDialogOpen(false)}>Cancel</Button>
+                        <Button type="submit">
+                            {editingUser ? 'Save Changes' : 'Add User'}
+                        </Button>
+                        </DialogFooter>
+                    </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+            </div>
+        </div>
+    )
+}
+
 function AdminDashboardContent() {
   const { user, isUserLoading } = useUser();
-  const auth = useAuth();
   const firestore = useFirestore();
   const { toast } = useToast();
   const router = useRouter();
 
   const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
-  
-  const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
-  const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
   const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
-  const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
+  
+  const adminForm = useForm<z.infer<typeof adminSchema>>({
+    resolver: zodResolver(adminSchema),
+    defaultValues: { uid: '', email: '', firstName: '', lastName: '' },
+  });
 
   useEffect(() => {
     async function checkAdminStatus() {
-      if (isUserLoading) return;
+      if (isUserLoading || !firestore) return;
       if (!user) {
         router.push('/admin/login');
-        return;
-      }
-      if (!firestore) {
-        setAuthStatus('no-admin');
-        toast({
-            variant: "destructive",
-            title: "Error",
-            description: "Firestore service is not available.",
-        });
         return;
       }
       
@@ -183,59 +1099,8 @@ function AdminDashboardContent() {
         setAuthStatus('no-admin');
       }
     }
-
-    if (authStatus === 'loading' && !isUserLoading) {
-      checkAdminStatus();
-    }
-  }, [user, firestore, isUserLoading, router, toast, authStatus]);
-
-
-  const adminRolesQuery = useMemoFirebase(() => {
-    if (firestore && authStatus === 'admin') {
-      return collection(firestore, 'roles_koop_admin');
-    }
-    return null;
-  }, [firestore, authStatus]);
-  const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
-
-  const sellersQuery = useMemoFirebase(() => {
-    if (firestore && authStatus === 'admin') {
-      return collection(firestore, 'sellers');
-    }
-    return null;
-  }, [firestore, authStatus]);
-  const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
-  
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore && authStatus === 'admin') {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore, authStatus]);
-  const { data: users, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-
-  const adminForm = useForm<z.infer<typeof adminSchema>>({
-    resolver: zodResolver(adminSchema),
-    defaultValues: { uid: '', email: '', firstName: '', lastName: '' },
-  });
-
-  const sellerForm = useForm<z.infer<typeof sellerSchema>>({
-    resolver: zodResolver(sellerSchema),
-    defaultValues: { name: '', lat: 0, lng: 0 },
-  });
-
-  const userForm = useForm<z.infer<typeof userSchema>>({
-    resolver: zodResolver(userSchema),
-    defaultValues: {
-      uid: '',
-      email: '',
-      courseId: '',
-      role: '',
-      firstName: '',
-      lastName: '',
-    },
-  });
+    checkAdminStatus();
+  }, [user, firestore, isUserLoading, router]);
 
   useEffect(() => {
     if (isKoopAdminDialogOpen && user && authStatus === 'first-admin') {
@@ -249,221 +1114,6 @@ function AdminDashboardContent() {
       adminForm.reset({ uid: '', email: '', firstName: '', lastName: '' });
     }
   }, [isKoopAdminDialogOpen, user, authStatus, adminForm]);
-
-  useEffect(() => {
-    if (isUserDialogOpen) {
-      if (editingUser) {
-        userForm.reset({
-          uid: editingUser.uid,
-          email: editingUser.email,
-          courseId: editingUser.courseId,
-          role: editingUser.role,
-          firstName: editingUser.firstName,
-          lastName: editingUser.lastName,
-        });
-      }
-    } else {
-      userForm.reset({ uid: '', email: '', courseId: '', role: '', firstName: '', lastName: '' });
-      setEditingUser(null);
-    }
-  }, [isUserDialogOpen, editingUser, userForm]);
-
-  function openEditSellerDialog(seller: Seller) {
-    setEditingSeller(seller);
-    sellerForm.reset({
-      name: seller.name,
-      lat: seller.location.lat,
-      lng: seller.location.lng,
-    });
-    setIsSellerDialogOpen(true);
-  }
-
-  function openNewSellerDialog() {
-    setEditingSeller(null);
-    sellerForm.reset({ name: '', lat: 0, lng: 0 });
-    setIsSellerDialogOpen(true);
-  }
-
-  async function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
-    if (!firestore) return;
-  
-    const sellerData = {
-      name: values.name,
-      location: { lat: values.lat, lng: values.lng },
-      status: editingSeller?.status || 'active',
-    };
-  
-    if (editingSeller) {
-      const sellerRef = doc(firestore, 'sellers', editingSeller.id);
-      updateDocumentNonBlocking(sellerRef, sellerData);
-      toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
-    } else {
-        const currentSellers = sellers || [];
-        const highestId = currentSellers.reduce((maxId, seller) => {
-            const currentId = parseInt(seller.id, 10);
-            return !isNaN(currentId) && currentId > maxId ? currentId : maxId;
-        }, 0);
-        const nextId = String(highestId + 1);
-
-        const newDocRef = doc(firestore, 'sellers', nextId);
-        const newSellerData = { ...sellerData, id: nextId };
-
-        setDocumentNonBlocking(newDocRef, newSellerData, { merge: false });
-        
-        toast({ title: 'Seller Created', description: `${values.name} has been added with ID ${nextId}.` });
-    }
-  
-    sellerForm.reset();
-    setIsSellerDialogOpen(false);
-    setEditingSeller(null);
-  }
-
-  async function deleteSeller(sellerId: string) {
-    if (!firestore) return;
-    const sellerRef = doc(firestore, 'sellers', sellerId);
-    
-    // Non-blocking delete
-    try {
-        await deleteDoc(sellerRef);
-        toast({
-            title: 'Seller Deleted',
-            description: 'The seller has been permanently removed.',
-            variant: 'destructive',
-        });
-    } catch (error) {
-        console.error('Failed to delete seller:', error);
-        toast({
-            title: 'Deletion Failed',
-            description: 'Could not delete the seller. See console for details.',
-            variant: 'destructive',
-        });
-    }
-  }
-
-  const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
-    if (!firestore || !auth) {
-      toast({ variant: 'destructive', title: 'Error', description: 'Services not initialized.' });
-      return;
-    }
-  
-    if (editingUser) {
-      const userRef = doc(firestore, 'users', editingUser.uid);
-      const updatedProfile: Partial<UserProfile> = {
-        courseId: values.courseId,
-        role: values.role as UserRole,
-        firstName: values.firstName,
-        lastName: values.lastName,
-      };
-      updateDocumentNonBlocking(userRef, updatedProfile);
-      toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
-    } else {
-      const tempPassword = Math.random().toString(36).slice(-8);
-      try {
-        const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
-        const uid = userCredential.user.uid;
-        
-        const userProfile: UserProfile = {
-            uid: uid,
-            email: values.email,
-            courseId: values.courseId,
-            role: values.role as UserRole,
-            firstName: values.firstName,
-            lastName: values.lastName,
-            status: 'active',
-        };
-        const newUserRef = doc(firestore, 'users', uid);
-        await setDoc(newUserRef, userProfile);
-        
-        toast({
-          title: 'User Created Successfully',
-          description: `Account for ${values.email} created. A password reset email should be sent.`,
-        });
-  
-      } catch (error) {
-        if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
-          toast({
-            variant: 'destructive',
-            title: 'User Creation Failed',
-            description: `A login account with the email ${values.email} already exists. To manage this user, you must first delete their existing login from the Firebase Console, then add them again here.`,
-            duration: 10000,
-          });
-        } else {
-          toast({
-            variant: 'destructive',
-            title: 'Creation Failed',
-            description: (error as Error).message || 'An unexpected error occurred.',
-          });
-        }
-      }
-    }
-  
-    setIsUserDialogOpen(false);
-    userForm.reset();
-    setEditingUser(null);
-  };
-  
-  function openEditUserDialog(user: UserWithCourse) {
-    setEditingUser(user);
-    const selectedSeller = sellers?.find(s => s.id === user.courseId);
-    userForm.reset({
-      uid: user.uid,
-      email: user.email,
-      courseId: selectedSeller?.id || '',
-      role: user.role,
-      firstName: user.firstName,
-      lastName: user.lastName,
-    });
-    setIsUserDialogOpen(true);
-  }
-
-  function toggleUserStatus(user: UserProfile) {
-    if (!firestore) return;
-    const userRef = doc(firestore, 'users', user.uid);
-    const newStatus = user.status === 'active' ? 'inactive' : 'active';
-    updateDocumentNonBlocking(userRef, { status: newStatus });
-    toast({
-        title: 'User Status Updated',
-        description: `${user.firstName} is now ${newStatus}.`
-    });
-  }
-
-  async function deleteUser(userToDelete: UserProfile) {
-    if (!firestore || !auth) return;
-    const userRef = doc(firestore, 'users', userToDelete.uid);
-    
-    try {
-        await deleteDoc(userRef);
-        toast({
-            title: 'User Profile Deleted',
-            description: `The user profile for ${userToDelete.email} has been removed. The Auth user must be deleted from the Firebase Console.`,
-            variant: 'default',
-        });
-    } catch (error) {
-        console.error("Failed to delete user profile:", error);
-        toast({
-            title: 'Deletion Failed',
-            description: 'Could not delete user profile. See console for details.',
-            variant: 'destructive',
-        });
-    }
-}
-  
-  async function sendResetEmail(email: string) {
-    if (!auth) return;
-    try {
-        await sendPasswordResetEmail(auth, email);
-        toast({
-            title: "Password Reset Email Sent",
-            description: `An email has been sent to ${email} with instructions.`,
-        });
-    } catch(error) {
-        toast({
-            variant: "destructive",
-            title: "Failed to Send Email",
-            description: (error as Error).message || "An unknown error occurred.",
-        });
-    }
-  }
 
   function onAdminSubmit(values: z.infer<typeof adminSchema>) {
     if (!firestore) return;
@@ -484,21 +1134,8 @@ function AdminDashboardContent() {
     adminForm.reset();
     setIsKoopAdminDialogOpen(false);
     if (authStatus === 'first-admin') {
-      setTimeout(() => {
-        setAuthStatus('admin');
-      }, 1500); 
+      setAuthStatus('loading'); // This will trigger a re-check and transition to 'admin'
     }
-  }
-
-  function toggleAdminStatus(admin: KoopAdmin) {
-    if (!firestore) return;
-    const adminRef = doc(firestore, 'roles_koop_admin', admin.id);
-    const newStatus = !admin.isActive;
-    updateDocumentNonBlocking(adminRef, { isActive: newStatus });
-    toast({
-      title: `Admin Status Updated`,
-      description: `${admin.firstName}'s account is now ${newStatus ? 'active' : 'inactive'}.`,
-    });
   }
 
   if (authStatus === 'loading' || isUserLoading) {
@@ -639,633 +1276,15 @@ function AdminDashboardContent() {
       </div>
     );
   }
+
+  if (authStatus === 'admin') {
+    return <AdminDashboardTables />;
+  }
   
-  const usersWithCourseNames: UserWithCourse[] = (users && sellers ? users
-    .map((user) => {
-      const seller = sellers.find((s) => String(s.id) === String(user.courseId));
-      return { ...user, courseName: seller?.name || 'Unknown Course' };
-    })
-    .sort((a, b) => {
-      const courseCompare = a.courseName.localeCompare(b.courseName);
-      if (courseCompare !== 0) return courseCompare;
-      return a.lastName.localeCompare(b.lastName);
-    }) : []);
-
-  return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-headline text-3xl font-bold">Admin Dashboard</h1>
-      </div>
-
-      <div className="space-y-8">
-        <Card className="shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Koop Administrators</CardTitle>
-              <CardDescription>
-                Manage global administrators for the Koop platform.
-              </CardDescription>
-            </div>
-            <Dialog
-              open={isKoopAdminDialogOpen}
-              onOpenChange={setIsKoopAdminDialogOpen}
-            >
-              <DialogTrigger asChild>
-                <Button>
-                  <PlusCircle className="mr-2 h-4 w-4" /> Add Koop Admin
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Add New Koop Admin</DialogTitle>
-                  <DialogDescription>
-                    Enter the new admin's Firebase UID and details.
-                  </DialogDescription>
-                </DialogHeader>
-                <Form {...adminForm}>
-                  <form
-                    onSubmit={adminForm.handleSubmit(onAdminSubmit)}
-                    className="space-y-4 py-4"
-                  >
-                    <FormField
-                      control={adminForm.control}
-                      name="uid"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Firebase UID</FormLabel>
-                          <FormControl>
-                            <Input
-                              placeholder="User's unique Firebase ID"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={adminForm.control}
-                      name="email"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Email</FormLabel>
-                          <FormControl>
-                            <Input
-                              type="email"
-                              placeholder="admin@koop.com"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <div className="grid grid-cols-2 gap-4">
-                      <FormField
-                        control={adminForm.control}
-                        name="firstName"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>First Name</FormLabel>
-                            <FormControl>
-                              <Input placeholder="Jane" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={adminForm.control}
-                        name="lastName"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Last Name</FormLabel>
-                            <FormControl>
-                              <Input placeholder="Doe" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-                    <DialogFooter>
-                      <Button type="submit">Save Admin</Button>
-                    </DialogFooter>
-                  </form>
-                </Form>
-              </DialogContent>
-            </Dialog>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>UID</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isAdminRolesLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center">
-                      <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-                    </TableCell>
-                  </TableRow>
-                ) : koopAdmins && koopAdmins.length > 0 ? (
-                  koopAdmins.map((admin) => (
-                    <TableRow key={admin.id}>
-                      <TableCell className="font-medium">
-                        {admin.firstName} {admin.lastName}
-                      </TableCell>
-                      <TableCell>{admin.email}</TableCell>
-                      <TableCell>
-                        <code className='text-xs'>{admin.id}</code>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={admin.isActive ? 'default' : 'secondary'}
-                          className={cn({
-                            'bg-green-500 text-white': admin.isActive,
-                            'bg-gray-500 text-white': !admin.isActive,
-                          })}
-                        >
-                          {admin.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => toggleAdminStatus(admin)}
-                          disabled={admin.id === user?.uid}
-                        >
-                          {admin.isActive ? (
-                            <ShieldOff className="h-4 w-4 text-red-600" />
-                          ) : (
-                            <ShieldCheck className="h-4 w-4 text-green-600" />
-                          )}
-                          <span className="sr-only">
-                            {admin.isActive ? 'Deactivate' : 'Activate'}
-                          </span>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell
-                      colSpan={5}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                     No administrators found. Add one to get started.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Manage Sellers</CardTitle>
-              <CardDescription>
-                View, edit, or create new course sellers.
-              </CardDescription>
-            </div>
-            <Dialog
-              open={isSellerDialogOpen}
-              onOpenChange={setIsSellerDialogOpen}
-            >
-              <DialogTrigger asChild>
-                <Button onClick={openNewSellerDialog}>
-                  <PlusCircle className="mr-2 h-4 w-4" /> Create Seller
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>
-                    {editingSeller ? 'Edit Seller' : 'Create New Seller'}
-                  </DialogTitle>
-                  <DialogDescription>
-                    {editingSeller
-                      ? 'Update the details for this seller.'
-                      : 'Fill out the details for the new course seller.'}
-                  </DialogDescription>
-                </DialogHeader>
-                <Form {...sellerForm}>
-                  <form
-                    onSubmit={sellerForm.handleSubmit(onSellerSubmit)}
-                    className="grid gap-4 py-4"
-                  >
-                    <FormField
-                      control={sellerForm.control}
-                      name="name"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Course Name</FormLabel>
-                          <FormControl>
-                            <Input
-                              placeholder="e.g. Pine Valley Golf Club"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <div className="grid grid-cols-2 gap-4">
-                      <FormField
-                        control={sellerForm.control}
-                        name="lat"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Latitude</FormLabel>
-                            <FormControl>
-                              <Input
-                                type="number"
-                                step="any"
-                                placeholder="39.90"
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={sellerForm.control}
-                        name="lng"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Longitude</FormLabel>
-                            <FormControl>
-                              <Input
-                                type="number"
-                                step="any"
-                                placeholder="-74.92"
-                                {...field}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-                    <DialogFooter>
-                      <Button type="submit">Save Seller</Button>
-                    </DialogFooter>
-                  </form>
-                </Form>
-              </DialogContent>
-            </Dialog>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Course Name</TableHead>
-                  <TableHead>Seller ID</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isSellersLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center">
-                      <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-                    </TableCell>
-                  </TableRow>
-                ) : sellers && sellers.length > 0 ? (
-                  sellers.map((seller) => (
-                    <TableRow key={seller.id}>
-                      <TableCell className="font-medium">{seller.name}</TableCell>
-                      <TableCell>
-                        <code>{seller.id}</code>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          className={cn({
-                            'bg-green-500 text-white': seller.status === 'active',
-                            'bg-gray-500 text-white':
-                              seller.status === 'inactive',
-                          })}
-                        >
-                          {seller.status === 'active' ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <AlertDialog>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" className="h-8 w-8 p-0">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                  onClick={() => openEditSellerDialog(seller)}
-                                >
-                                  <Edit className="mr-2 h-4 w-4" />
-                                  Edit
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <AlertDialogTrigger asChild>
-                                    <DropdownMenuItem
-                                      className="text-red-600"
-                                      onSelect={(e) => e.preventDefault()}
-                                    >
-                                      <Trash2 className="mr-2 h-4 w-4" />
-                                      Delete
-                                    </DropdownMenuItem>
-                                </AlertDialogTrigger>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                             <AlertDialogContent>
-                                <AlertDialogHeader>
-                                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    This action cannot be undone. This will permanently delete the seller
-                                    <span className="font-bold"> {seller.name}</span>.
-                                </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deleteSeller(seller.id)}>
-                                    Continue
-                                </AlertDialogAction>
-                                </AlertDialogFooter>
-                            </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                      No sellers found. Add one to get started.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
-        <Dialog open={isUserDialogOpen} onOpenChange={setIsUserDialogOpen}>
-          <Card className="shadow-lg">
-            <CardHeader>
-              <CardTitle>Manage Users</CardTitle>
-              <CardDescription>
-                Create, view, and manage all registered users in the application.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-                <div className="flex justify-end">
-                    <Button onClick={() => setIsUserDialogOpen(true)}>
-                      <PlusCircle className="mr-2 h-4 w-4" /> Add User
-                    </Button>
-                </div>
-              <Separator />
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Course</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                {isUsersLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center">
-                        <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-                    </TableCell>
-                  </TableRow>
-                ) : usersWithCourseNames.length > 0 ? (
-                  usersWithCourseNames.map((user) => (
-                    <TableRow key={user.uid}>
-                      <TableCell className="font-medium">
-                        {user.courseName}
-                      </TableCell>
-                      <TableCell>
-                        {user.email}
-                      </TableCell>
-                      <TableCell>{user.role}</TableCell>
-                      <TableCell>
-                        {user.firstName} {user.lastName}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          className={cn({
-                            'bg-green-500 text-white': user.status === 'active',
-                            'bg-gray-500 text-white': user.status === 'inactive',
-                          })}
-                        >
-                          {user.status === 'active' ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <AlertDialog>
-                          <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" className="h-8 w-8 p-0">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => openEditUserDialog(user)}>
-                                  <Edit className="mr-2 h-4 w-4" />
-                                  <span>Edit</span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => sendResetEmail(user.email)}>
-                                  <KeyRound className="mr-2 h-4 w-4" />
-                                  <span>Send Password Reset</span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => toggleUserStatus(user)}>
-                                  {user.status === 'active' ? (
-                                    <ShieldOff className="mr-2 h-4 w-4" />
-                                  ) : (
-                                    <ShieldCheck className="mr-2 h-4 w-4" />
-                                  )}
-                                  <span>{user.status === 'active' ? 'Deactivate' : 'Activate'}</span>
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <AlertDialogTrigger asChild>
-                                  <DropdownMenuItem
-                                    className="text-red-600"
-                                    onSelect={(e) => e.preventDefault()}
-                                  >
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Delete User
-                                  </DropdownMenuItem>
-                                </AlertDialogTrigger>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                            <AlertDialogContent>
-                                <AlertDialogHeader>
-                                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    This action cannot be undone. This will permanently delete the user account for
-                                    <span className="font-bold"> {user.email}</span>.
-                                </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deleteUser(user)}>
-                                    Continue
-                                </AlertDialogAction>
-                                </AlertDialogFooter>
-                            </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                 ) : (
-                    <TableRow>
-                        <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                            No users found in the database. Add one to get started.
-                        </TableCell>
-                    </TableRow>
-                 )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
-           <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{editingUser ? 'Edit User' : 'Add New User'}</DialogTitle>
-              <DialogDescription>
-                {editingUser ? 'Update the details for this user.' : 'Fill out the form to add a new user.'}
-              </DialogDescription>
-            </DialogHeader>
-            <Form {...userForm}>
-                <form
-                  onSubmit={userForm.handleSubmit(onUserSubmit)}
-                  className="space-y-6 py-4"
-                >
-                  <div className="grid grid-cols-1 gap-6">
-                    <FormField
-                      control={userForm.control}
-                      name="courseId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Course Name</FormLabel>
-                          <Select
-                            onValueChange={field.onChange}
-                            defaultValue={field.value}
-                          >
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select a course" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {sellers?.map((seller) => (
-                                <SelectItem key={seller.id} value={seller.id}>
-                                  {seller.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={userForm.control}
-                      name="email"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>User Email</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g. driver@pebble.com" {...field} disabled={!!editingUser} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={userForm.control}
-                      name="role"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Role</FormLabel>
-                          <Select
-                            onValueChange={field.onChange}
-                            defaultValue={field.value}
-                          >
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select a role" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              <SelectItem value="Driver">Driver</SelectItem>
-                              <SelectItem value="Seller">Seller</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    <FormField
-                      control={userForm.control}
-                      name="firstName"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>First Name</FormLabel>
-                          <FormControl>
-                            <Input placeholder="John" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={userForm.control}
-                      name="lastName"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Last Name</FormLabel>                        <FormControl>
-                            <Input placeholder="Doe" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setIsUserDialogOpen(false)}>Cancel</Button>
-                    <Button type="submit">
-                      {editingUser ? 'Save Changes' : 'Add User'}
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </Form>
-          </DialogContent>
-        </Dialog>
-      </div>
-    </div>
-  );
+  return null; // Should not be reached
 }
 
 export default function AdminDashboard() {
   return <AdminDashboardContent />;
 }
 
-    
