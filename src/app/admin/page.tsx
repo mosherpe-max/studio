@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -340,73 +339,82 @@ function AdminDashboardContent() {
   }
 
   async function onUserSubmit(values: z.infer<typeof userSchema>) {
-    if (!firestore || !auth) return;
+    if (!firestore || !auth) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Services not initialized.' });
+        return;
+    }
     const adminUser = auth.currentUser;
     if (!adminUser) {
-      toast({ variant: 'destructive', title: 'Authentication Error', description: 'You must be logged in to perform this action.' });
-      return;
+        toast({ variant: 'destructive', title: 'Authentication Error', description: 'You must be logged in as an admin.' });
+        return;
     }
 
     if (editingUser) {
-      // Update user profile in Firestore
-      const userRef = doc(firestore, 'users', editingUser.uid);
-      const updatedProfile: Partial<UserProfile> = {
-        courseId: values.courseId,
-        role: values.role as UserRole,
-        firstName: values.firstName,
-        lastName: values.lastName,
-      };
-      updateDocumentNonBlocking(userRef, updatedProfile);
-      toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
-    } else {
-      // Create new user
-      try {
-        // This is a temporary auth instance to create the user, then we sign back in as admin
-        const tempAuth = useAuth();
-        // Use a very long random password, as it won't be used directly
-        const tempPassword = Math.random().toString(36).slice(-16);
-        const userCredential = await createUserWithEmailAndPassword(tempAuth, values.email, tempPassword);
-        const newUser = userCredential.user;
-        
-        // Now, store the user's profile in Firestore
-        const userProfile: UserProfile = {
-          uid: newUser.uid,
-          email: values.email,
-          courseId: values.courseId,
-          role: values.role as UserRole,
-          firstName: values.firstName,
-          lastName: values.lastName,
-          status: 'active',
+        // Update user profile in Firestore
+        const userRef = doc(firestore, 'users', editingUser.uid);
+        const updatedProfile: Partial<UserProfile> = {
+            courseId: values.courseId,
+            role: values.role as UserRole,
+            firstName: values.firstName,
+            lastName: values.lastName,
         };
-        const newUserRef = doc(firestore, 'users', newUser.uid);
-        setDocumentNonBlocking(newUserRef, userProfile, { merge: false });
+        updateDocumentNonBlocking(userRef, updatedProfile);
+        toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
 
-        toast({
-          title: 'User Created Successfully',
-          description: `${values.firstName} can now set their password via a password reset email.`,
-        });
+    } else {
+        // Create new user
+        // Use a very long random password, as it won't be used directly by the user.
+        // They will set their own password via password reset.
+        const tempPassword = Math.random().toString(36).slice(-16);
+        try {
+            const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
+            const newUser = userCredential.user;
 
-      } catch (error) {
-        if (error instanceof FirebaseError) {
-          if (error.code === 'auth/email-already-in-use') {
-            toast({ variant: 'destructive', title: 'Creation Failed', description: 'This email is already associated with an account.' });
-          } else {
-            toast({ variant: 'destructive', title: 'Creation Failed', description: error.message });
-          }
-        } else {
-          toast({ variant: 'destructive', title: 'Creation Failed', description: 'An unexpected error occurred.' });
+            // Now, store the user's profile in Firestore
+            const userProfile: UserProfile = {
+                uid: newUser.uid,
+                email: values.email,
+                courseId: values.courseId,
+                role: values.role as UserRole,
+                firstName: values.firstName,
+                lastName: values.lastName,
+                status: 'active',
+            };
+            const newUserRef = doc(firestore, 'users', newUser.uid);
+            await setDocumentNonBlocking(newUserRef, userProfile, { merge: false });
+
+            toast({
+                title: 'User Created Successfully',
+                description: `${values.firstName} can now set their password via a password reset email.`,
+            });
+            
+        } catch (error) {
+            let description = 'An unexpected error occurred.';
+            if (error instanceof FirebaseError) {
+                switch (error.code) {
+                    case 'auth/email-already-in-use':
+                        description = 'This email is already associated with an account.';
+                        break;
+                    case 'auth/invalid-email':
+                        description = 'The email address is not valid.';
+                        break;
+                    case 'auth/weak-password':
+                        description = 'The password is too weak.';
+                        break;
+                    default:
+                        description = error.message;
+                }
+            }
+            toast({ variant: 'destructive', title: 'Creation Failed', description });
+            return; // Stop execution on failure
         }
-        // Since we created a temporary auth instance, we sign out to avoid side-effects
-        await signOut(auth);
-        router.push('/admin/login');
-        return; // Stop execution on failure
-      }
     }
 
     userForm.reset();
     setIsUserDialogOpen(false);
     setEditingUser(null);
   }
+
   
   function openEditUserDialog(user: UserWithCourse) {
     setEditingUser(user);
@@ -1229,3 +1237,5 @@ export default function AdminDashboard() {
   // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
+
+    
