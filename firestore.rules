@@ -6,16 +6,16 @@
  * The security model revolves around a central `roles_koop_admin` collection that serves as a definitive list of application administrators. A user's administrative status is determined solely by the existence of a document corresponding to their UID within this collection. This lookup-based approach ensures a single source of truth for high-level permissions.
  *
  * Data Structure:
- * A flat, top-level collection `/roles_koop_admin/{uid}` is used to manage global administrator roles. The document ID (`uid`) must match the Firebase Authentication UID of the user being granted admin privileges.
+ * - A flat, top-level collection `/roles_koop_admin/{uid}` is used to manage global administrator roles. The document ID (`uid`) must match the Firebase Authentication UID of the user being granted admin privileges.
+ * - A `/sellers/{sellerId}` collection stores information about each vendor.
  *
  * Key Security Decisions:
  * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents.
  * - Admin Visibility: The ability to list all administrators is restricted to other administrators.
- * - Self-Status Check: Any authenticated user can attempt to read their own document within the admin collection (e.g., `/roles_koop_admin/my-uid`). This allows client-side logic to easily determine if the current user is an admin to show or hide administrative UI elements.
- * - Default Posture: All operations are denied by default unless explicitly allowed by these rules. There are no publicly writable collections.
- *
- * Denormalization for Authorization:
- * This ruleset's design is an example of denormalization for authorization. By creating a dedicated `roles_koop_admin` collection, we can write a simple, fast, and highly secure helper function (`isKoopAdmin()`) that checks for a document's existence. This avoids complex and non-performant queries or lookups that would be required if roles were stored in a different structure.
+ * - Self-Status Check: Any authenticated user can attempt to read their own document within the admin collection (e.g., `/roles_koop_admin/my-uid`).
+ * - Seller Management: Only Koop Admins can create, update, or delete seller documents.
+ * - Seller Visibility: All authenticated users can read and list sellers to browse menus and course info.
+ * - Default Posture: All operations are denied by default unless explicitly allowed by these rules.
  */
 rules_version = '2';
 service cloud.firestore {
@@ -51,17 +51,15 @@ service cloud.firestore {
     /**
      * Validates that on document creation, the 'id' field within the document
      * data correctly matches the document's ID from the path.
-     * This enforces relational integrity from the start.
      */
-    function hasValidAdminIdOnCreate(uid) {
-      return request.resource.data.id == uid;
+    function hasValidIdOnCreate(docId) {
+      return request.resource.data.id == docId;
     }
 
     /**
      * Validates that the 'id' field is immutable on update operations.
-     * This prevents re-assigning the ownership or identity link of a document.
      */
-    function isAdminIdImmutable() {
+    function isIdImmutable() {
       return request.resource.data.id == resource.data.id;
     }
 
@@ -73,25 +71,25 @@ service cloud.firestore {
     /**
      * @description Manages documents that grant global Koop Admin privileges.
      * @path /roles_koop_admin/{uid}
-     * @allow (get) An authenticated user reads their own admin document to check status.
-     * @allow (get) An existing Koop Admin reads another admin's document.
-     * @allow (list) An existing Koop Admin lists all admin documents to manage roles.
-     * @allow (create) An existing Koop Admin adds a new user as an admin.
-     * @allow (create) An authenticated user creates the *first* admin document for themselves if the document does not yet exist.
-     * @deny (create) A non-admin user attempts to create an admin document for another user.
-     * @deny (list) A non-admin user attempts to list all admins.
-     * @deny (delete) A non-admin user attempts to delete an admin document.
-     * @principle Enforces Role-Based Access Control (RBAC) where only existing admins can manage the list of administrators.
      */
     match /roles_koop_admin/{uid} {
-      allow get: if isOwner(uid) || isKoopAdmin(); // Allow a user to check their own status, or an admin to check any status.
+      allow get: if isOwner(uid) || isKoopAdmin(); 
       allow list: if isKoopAdmin();
-      // Allow creation under two conditions:
-      // 1. The request is from an existing Koop Admin.
-      // 2. The user is creating their own admin doc, and it doesn't exist yet. This securely bootstraps the first admin.
-      allow create: if (isKoopAdmin() || (isOwner(uid) && !exists(/databases/$(database)/documents/roles_koop_admin/$(uid)))) && hasValidAdminIdOnCreate(uid);
-      allow update: if isKoopAdmin() && isAdminIdImmutable();
+      // Allow creation if the requester is an admin, OR if the user is creating their own doc for the first time.
+      allow create: if (isKoopAdmin() || (isOwner(uid) && !exists(/databases/$(database)/documents/roles_koop_admin/$(uid)))) && hasValidIdOnCreate(uid);
+      allow update: if isKoopAdmin() && isIdImmutable();
       allow delete: if isKoopAdmin();
+    }
+
+    /**
+     * @description Manages seller information (e.g., golf courses).
+     * @path /sellers/{sellerId}
+     * @allow (read) Any authenticated user can read seller information.
+     * @allow (write) Only Koop Admins can create, update, or delete sellers.
+     */
+    match /sellers/{sellerId} {
+      allow read: if isSignedIn();
+      allow write: if isKoopAdmin(); // Create, update, delete
     }
   }
 }

@@ -31,8 +31,6 @@ import {
   Edit,
 } from 'lucide-react';
 import {
-  sellers as initialSellers,
-  Seller,
   users as initialUsers,
   User,
 } from '@/lib/placeholder-data';
@@ -74,11 +72,12 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc, getDocs, query, limit } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, limit, addDoc } from 'firebase/firestore';
 import {
   updateDocumentNonBlocking,
   setDocumentNonBlocking,
 } from '@/firebase/non-blocking-updates';
+import { Seller } from '@/lib/placeholder-data';
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
@@ -119,9 +118,8 @@ function AdminDashboardContent() {
   const firestore = useFirestore();
   const { toast } = useToast();
 
-  const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('first-admin');
+  const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
   
-  const [sellers, setSellers] = useState<Seller[]>(initialSellers);
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
   const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
@@ -131,50 +129,53 @@ function AdminDashboardContent() {
 
   useEffect(() => {
     async function checkAdminStatus() {
-      // Temporarily disabled for setup. To re-enable, set initial authStatus to 'loading'
-      // and uncomment the logic below.
-      return; 
+      if (isUserLoading) return;
+      if (!user || !firestore) {
+        setAuthStatus('no-admin');
+        return;
+      }
       
-      // if (isUserLoading) return;
-      // if (!user || !firestore) {
-      //   setAuthStatus('no-admin');
-      //   return;
-      // }
-      
-      // try {
-      //   const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-      //   const docSnap = await getDoc(adminDocRef);
+      try {
+        const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
+        const docSnap = await getDoc(adminDocRef);
 
-      //   if (docSnap.exists()) {
-      //     setAuthStatus('admin');
-      //   } else {
-      //     const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
-      //     const q = query(rolesCollectionRef, limit(1));
-      //     const collectionSnap = await getDocs(q);
+        if (docSnap.exists()) {
+          setAuthStatus('admin');
+        } else {
+          const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+          const q = query(rolesCollectionRef, limit(1));
+          const collectionSnap = await getDocs(q);
 
-      //     if (collectionSnap.empty) {
-      //       setAuthStatus('first-admin');
-      //     } else {
-      //       setAuthStatus('no-admin');
-      //     }
-      //   }
-      // } catch (error) {
-      //   console.error("Permission check failed, assuming non-admin:", error);
-      //   setAuthStatus('no-admin');
-      // }
+          if (collectionSnap.empty) {
+            setAuthStatus('first-admin');
+          } else {
+            setAuthStatus('no-admin');
+          }
+        }
+      } catch (error) {
+        console.error("Permission check failed, assuming non-admin:", error);
+        setAuthStatus('no-admin');
+      }
     }
     checkAdminStatus();
   }, [user, firestore, isUserLoading]);
 
   const adminRolesQuery = useMemoFirebase(() => {
-    // Only attempt to fetch the collection if the user is confirmed to be an admin.
     if (firestore && authStatus === 'admin') {
       return collection(firestore, 'roles_koop_admin');
     }
     return null;
   }, [firestore, authStatus]);
-
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
+
+  const sellersQuery = useMemoFirebase(() => {
+    if (firestore && (authStatus === 'admin' || authStatus === 'first-admin')) {
+      return collection(firestore, 'sellers');
+    }
+    return null;
+  }, [firestore, authStatus]);
+  const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
+
 
   const adminForm = useForm<z.infer<typeof adminSchema>>({
     resolver: zodResolver(adminSchema),
@@ -245,38 +246,33 @@ function AdminDashboardContent() {
     setIsSellerDialogOpen(true);
   }
 
-  function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
+  async function onSellerSubmit(values: z.infer<typeof sellerSchema>) {
+    if (!firestore) return;
+  
+    const sellerData = {
+      name: values.name,
+      location: { lat: values.lat, lng: values.lng },
+      status: editingSeller?.status || 'active',
+    };
+  
     if (editingSeller) {
-      setSellers((prev) =>
-        prev.map((s) =>
-          s.id === editingSeller.id
-            ? {
-                ...s,
-                name: values.name,
-                location: { lat: values.lat, lng: values.lng },
-              }
-            : s
-        )
-      );
+      const sellerRef = doc(firestore, 'sellers', editingSeller.id);
+      updateDocumentNonBlocking(sellerRef, sellerData);
       toast({ title: 'Seller Updated', description: `${values.name} has been updated.` });
     } else {
-      const newSellerId = sellers.length > 0 ? Math.max(...sellers.map((s) => s.id)) + 1 : 1;
-      const newSeller: Seller = {
-        id: newSellerId,
-        name: values.name,
-        location: { lat: values.lat, lng: values.lng },
-        status: 'active',
-      };
-      setSellers((prev) => [newSeller, ...prev]);
-      toast({ title: 'Seller Created', description: `${newSeller.name} has been added.` });
+      const newDocRef = await addDoc(collection(firestore, 'sellers'), sellerData);
+      // After creating, update it to include its own ID.
+      updateDocumentNonBlocking(newDocRef, { id: newDocRef.id });
+      toast({ title: 'Seller Created', description: `${values.name} has been added.` });
     }
+  
     sellerForm.reset();
     setIsSellerDialogOpen(false);
     setEditingSeller(null);
   }
 
   function onUserSubmit(values: z.infer<typeof userSchema>) {
-    const selectedSeller = sellers.find((s) => s.name === values.course);
+    const selectedSeller = sellers?.find((s) => s.name === values.course);
     if (!selectedSeller) return;
 
     if (editingUser) {
@@ -284,7 +280,7 @@ function AdminDashboardContent() {
         setUsers(prev => prev.map(u => u.id === editingUser.id ? {
             ...u,
             id: values.userId,
-            courseId: selectedSeller.id,
+            courseId: Number(selectedSeller.id),
             role: values.role as 'Driver' | 'Seller',
             firstName: values.firstName,
             lastName: values.lastName,
@@ -294,7 +290,7 @@ function AdminDashboardContent() {
         // Create new user
         const newUser: User = {
             id: values.userId,
-            courseId: selectedSeller.id,
+            courseId: Number(selectedSeller.id),
             role: values.role as 'Driver' | 'Seller',
             firstName: values.firstName,
             lastName: values.lastName,
@@ -504,7 +500,7 @@ function AdminDashboardContent() {
 
   const usersWithCourseNames: UserWithCourse[] = users
     .map((user) => {
-      const seller = sellers.find((s) => s.id === user.courseId);
+      const seller = sellers?.find((s) => String(s.id) === String(user.courseId));
       return { ...user, courseName: seller?.name || 'Unknown Course' };
     })
     .sort((a, b) => {
@@ -797,41 +793,58 @@ function AdminDashboardContent() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sellers.map((seller) => (
-                  <TableRow key={seller.id}>
-                    <TableCell className="font-medium">{seller.name}</TableCell>
-                    <TableCell>
-                      <code>{seller.id}</code>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        className={cn({
-                          'bg-green-500 text-white': seller.status === 'active',
-                          'bg-gray-500 text-white':
-                            seller.status === 'inactive',
-                        })}
-                      >
-                        {seller.status === 'active' ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" className="h-8 w-8 p-0">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onClick={() => openEditSellerDialog(seller)}
-                          >
-                            Edit
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                {isSellersLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center">
+                      <Loader2 className="mx-auto h-6 w-6 animate-spin" />
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : sellers && sellers.length > 0 ? (
+                  sellers.map((seller) => (
+                    <TableRow key={seller.id}>
+                      <TableCell className="font-medium">{seller.name}</TableCell>
+                      <TableCell>
+                        <code>{seller.id}</code>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          className={cn({
+                            'bg-green-500 text-white': seller.status === 'active',
+                            'bg-gray-500 text-white':
+                              seller.status === 'inactive',
+                          })}
+                        >
+                          {seller.status === 'active' ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() => openEditSellerDialog(seller)}
+                            >
+                              Edit
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="py-8 text-center text-muted-foreground"
+                    >
+                      No sellers found. Add one to get started.
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -946,7 +959,7 @@ function AdminDashboardContent() {
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {sellers.map((seller) => (
+                              {sellers?.map((seller) => (
                                 <SelectItem key={seller.id} value={seller.name}>
                                   {seller.name}
                                 </SelectItem>
@@ -1052,5 +1065,3 @@ export default function AdminDashboard() {
   // We just need to ensure the user object is available for it to consume.
   return <AdminDashboardContent />;
 }
-
-    

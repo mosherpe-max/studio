@@ -40,6 +40,37 @@
         "lastName",
         "isActive"
       ]
+    },
+    "Seller": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Seller",
+      "type": "object",
+      "description": "Represents a golf course or vendor selling items through the Koop platform.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the seller."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the golf course or vendor."
+        },
+        "location": {
+          "type": "object",
+          "description": "The geographical coordinates of the seller.",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          },
+          "required": ["lat", "lng"]
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the seller.",
+          "enum": ["active", "inactive"]
+        }
+      },
+      "required": ["id", "name", "location", "status"]
     }
   },
   "auth": {
@@ -55,7 +86,7 @@
         "definition": {
           "entityName": "KoopAdmin",
           "schema": {
-            "$ref": "#/backend/entities/KoopAdmin"
+            "$ref": "#/entities/KoopAdmin"
           },
           "description": "Collection to store Koop Admin user IDs. Existence of a document with a UID grants admin privileges.",
           "params": [
@@ -65,8 +96,24 @@
             }
           ]
         }
+      },
+      {
+        "path": "/sellers/{sellerId}",
+        "definition": {
+          "entityName": "Seller",
+          "schema": {
+            "$ref": "#/entities/Seller"
+          },
+          "description": "Collection to store information about each seller (e.g., golf course).",
+          "params": [
+            {
+              "name": "sellerId",
+              "description": "The unique ID for the seller."
+            }
+          ]
+        }
       }
     ],
-    "reasoning": "This design prioritizes security and scalability for the Koop application. By establishing a dedicated collection for Koop Admins (`/roles_koop_admin/{uid}`), we avoid hierarchical authorization dependencies and ensure atomic operations. The existence of a document in this collection grants admin privileges based solely on `request.auth.uid`, simplifying security rules and making them more robust and debuggable. This approach facilitates secure `list` operations, aligning with the principle that rules are not filters. The structure supports the integrity of admin user management by clearly defining who has administrative access to the Koop platform."
+    "reasoning": "This design prioritizes security and scalability for the Koop application. By establishing a dedicated collection for Koop Admins (`/roles_koop_admin/{uid}`), we avoid hierarchical authorization dependencies and ensure atomic operations. The existence of a document in this collection grants admin privileges based solely on `request.auth.uid`, simplifying security rules and making them more robust and debuggable. This approach facilitates secure `list` operations, aligning with the principle that rules are not filters. The structure supports the integrity of admin user management by clearly defining who has administrative access to the Koop platform. The `/sellers` collection is world-readable for authenticated users to allow menu browsing, while write access is restricted to Koop Admins."
   }
 }
