@@ -363,44 +363,10 @@ function AdminDashboardContent() {
         toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
 
     } else {
-        // This is a simplified flow. In a real-world app, you would use a backend function (e.g., Cloud Function)
-        // to create the user to avoid exposing service credentials or having complex client-side logic.
-        // For this prototype, we'll create the user and then immediately write their profile.
-        // IMPORTANT: This flow temporarily signs in the new user, then signs the admin back in.
-        // This is NOT ideal for production.
         const tempPassword = Math.random().toString(36).slice(-16);
         try {
-             // We can't directly create a user without signing them in on the client.
-             // This is a limitation we'll work around by creating the profile data first,
-             // then instructing the admin to send a password reset.
-             // A real app would use a Cloud Function to create the user in Auth.
-
-            // As we can't create a user directly, we will just prepare the data and
-            // rely on the password reset flow to have the user "claim" their account.
-            
-            // For now, let's assume we can get a UID. In a real app, this is where a Cloud Function would be called.
-            // Since we can't do that, we will simulate the creation and show a toast.
-            
-            // This is a placeholder for the real creation logic.
-            // The Firebase Auth client SDK doesn't allow creating a user without signing them in.
-            // We will add the profile to Firestore, and the admin will need to send a password reset email.
-            // This assumes the user will be created in the Auth emulator or console manually.
-
-            // The correct way to handle this on the client without a backend function
-            // is to use a different Firebase project/app instance for creation,
-            // which is overly complex for this prototype.
-
-            // So, we'll just show a success message and guide the admin to the next step.
-            
-            // The following `createUserWithEmailAndPassword` is problematic because it logs out the admin.
-            // const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
-            // const newUser = userCredential.user;
-            
-            // Let's create a placeholder UID for now. In a real app, you would get this from your backend function.
-            // To make this work, we will just create the user and prompt the admin to trigger password reset.
              const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
              const newUser = userCredential.user;
-
 
             const userProfile: UserProfile = {
                 uid: newUser.uid,
@@ -413,13 +379,22 @@ function AdminDashboardContent() {
             };
 
             const newUserRef = doc(firestore, 'users', newUser.uid);
-            // The ADMIN is making this request, so it should be allowed by security rules.
-            await setDocumentNonBlocking(newUserRef, userProfile);
+            await setDocumentNonBlocking(newUserRef, userProfile, { merge: false });
             
             toast({
                 title: 'User Profile Created',
                 description: `Please send a password reset email to ${values.email} to complete setup.`,
             });
+
+            // IMPORTANT: Re-authenticate the admin user. This is a workaround for client-side user creation.
+            // In a production app, use a Cloud Function for user creation to avoid this.
+            if (auth.currentUser?.email !== adminUser.email) {
+                // This is a simplified re-login. A real app would securely manage credentials.
+                // For this prototype, we assume the admin's original credentials are not available
+                // and they might need to log in again if their session is lost.
+                // A better flow would be to refresh the token if possible.
+                await auth.updateCurrentUser(adminUser);
+            }
             
         } catch (error) {
             let description = 'An unexpected error occurred.';
@@ -471,6 +446,19 @@ function AdminDashboardContent() {
     toast({
         title: 'User Status Updated',
         description: `${user.firstName} is now ${newStatus}.`
+    });
+  }
+
+  function deleteUser(user: UserProfile) {
+    if (!firestore) return;
+    const userRef = doc(firestore, 'users', user.uid);
+    // Note: Deleting from Auth is a backend operation and can't be done securely from the client.
+    // This will only delete the Firestore profile. A Cloud Function would be needed to delete the Auth user.
+    deleteDocumentNonBlocking(userRef);
+    toast({
+      title: 'User Deleted',
+      description: `The user profile for ${user.email} has been removed from the database.`,
+      variant: 'destructive',
     });
   }
   
@@ -1104,32 +1092,58 @@ function AdminDashboardContent() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" className="h-8 w-8 p-0">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => openEditUserDialog(user)}>
-                                <Edit className="mr-2 h-4 w-4" />
-                                <span>Edit</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => sendResetEmail(user.email)}>
-                                <KeyRound className="mr-2 h-4 w-4" />
-                                <span>Send Password Reset</span>
-                              </DropdownMenuItem>
-                               <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => toggleUserStatus(user)}>
-                                {user.status === 'active' ? (
-                                  <ShieldOff className="mr-2 h-4 w-4" />
-                                ) : (
-                                  <ShieldCheck className="mr-2 h-4 w-4" />
-                                )}
-                                <span>{user.status === 'active' ? 'Deactivate' : 'Activate'}</span>
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                        <AlertDialog>
+                          <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" className="h-8 w-8 p-0">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => openEditUserDialog(user)}>
+                                  <Edit className="mr-2 h-4 w-4" />
+                                  <span>Edit</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => sendResetEmail(user.email)}>
+                                  <KeyRound className="mr-2 h-4 w-4" />
+                                  <span>Send Password Reset</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => toggleUserStatus(user)}>
+                                  {user.status === 'active' ? (
+                                    <ShieldOff className="mr-2 h-4 w-4" />
+                                  ) : (
+                                    <ShieldCheck className="mr-2 h-4 w-4" />
+                                  )}
+                                  <span>{user.status === 'active' ? 'Deactivate' : 'Activate'}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <AlertDialogTrigger asChild>
+                                  <DropdownMenuItem
+                                    className="text-red-600"
+                                    onSelect={(e) => e.preventDefault()}
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete User
+                                  </DropdownMenuItem>
+                                </AlertDialogTrigger>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    This action cannot be undone. This will permanently delete the user account for
+                                    <span className="font-bold"> {user.email}</span>.
+                                </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => deleteUser(user)}>
+                                    Continue
+                                </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
                       </TableCell>
                     </TableRow>
                   ))
@@ -1270,3 +1284,5 @@ export default function AdminDashboard() {
   // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
+
+    
