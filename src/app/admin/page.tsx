@@ -198,7 +198,7 @@ function AdminDashboardContent() {
   const { data: koopAdmins, isLoading: isAdminRolesLoading } = useCollection<KoopAdmin>(adminRolesQuery);
 
   const sellersQuery = useMemoFirebase(() => {
-    if (firestore && (authStatus === 'admin' || authStatus === 'first-admin')) {
+    if (firestore && authStatus === 'admin') {
       return collection(firestore, 'sellers');
     }
     return null;
@@ -1143,9 +1143,3 @@ export default function AdminDashboard() {
   // The AdminDashboardContent component handles all the complex logic.
   return <AdminDashboardContent />;
 }
-
-    
-
-    
-
-    
