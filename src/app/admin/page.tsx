@@ -346,7 +346,6 @@ function AdminDashboardContent() {
       return;
     }
   
-    // If we are editing a user, we only update their Firestore document.
     if (editingUser) {
       const userRef = doc(firestore, 'users', editingUser.uid);
       const updatedProfile: Partial<UserProfile> = {
@@ -358,14 +357,11 @@ function AdminDashboardContent() {
       updateDocumentNonBlocking(userRef, updatedProfile);
       toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
     } else {
-      // This is the logic for creating a new user.
       const tempPassword = Math.random().toString(36).slice(-8);
       try {
-        // Step 1: Create the user in Firebase Authentication.
         const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
         const uid = userCredential.user.uid;
         
-        // Step 2: If authentication is successful, create their profile in Firestore.
         const userProfile: UserProfile = {
             uid: uid,
             email: values.email,
@@ -376,7 +372,7 @@ function AdminDashboardContent() {
             status: 'active',
         };
         const newUserRef = doc(firestore, 'users', uid);
-        await setDoc(newUserRef, userProfile); // Using await to ensure profile is created before toast.
+        await setDoc(newUserRef, userProfile);
         
         toast({
           title: 'User Created Successfully',
@@ -384,17 +380,14 @@ function AdminDashboardContent() {
         });
   
       } catch (error) {
-        // Step 3: Handle specific errors.
         if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
-          // This is the critical part: if the email exists, inform the admin clearly.
           toast({
             variant: 'destructive',
             title: 'User Creation Failed',
             description: `A login account with the email ${values.email} already exists. To manage this user, you must first delete their existing login from the Firebase Console, then add them again here.`,
-            duration: 10000, // Give more time to read.
+            duration: 10000,
           });
         } else {
-          // Handle other errors (e.g., weak password, network issues).
           toast({
             variant: 'destructive',
             title: 'Creation Failed',
@@ -404,7 +397,6 @@ function AdminDashboardContent() {
       }
     }
   
-    // Close dialog and reset form after submission.
     setIsUserDialogOpen(false);
     userForm.reset();
     setEditingUser(null);
@@ -440,8 +432,6 @@ function AdminDashboardContent() {
     const userRef = doc(firestore, 'users', userToDelete.uid);
     
     try {
-        // This should be done in a backend function for security.
-        // The client does not have privileges to delete other users' auth accounts.
         await deleteDoc(userRef);
         toast({
             title: 'User Profile Deleted',
@@ -1277,7 +1267,5 @@ function AdminDashboardContent() {
 export default function AdminDashboard() {
   return <AdminDashboardContent />;
 }
-
-    
 
     
