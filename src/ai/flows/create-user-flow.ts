@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview A server-side flow for creating Firebase users and profiles.
@@ -7,7 +8,7 @@
 
 import { ai } from '@/ai/genkit';
 import * as admin from 'firebase-admin';
-import { CreateUserInputSchema, CreateUserOutputSchema, type CreateUserInput, type CreateUserOutput, type UserRole } from './user-types';
+import { CreateUserInputSchema, CreateUserOutputSchema, type CreateUserInput, type CreateUserOutput } from './user-types';
 
 
 // Initialize Firebase Admin SDK if not already initialized
