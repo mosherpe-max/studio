@@ -10,15 +10,6 @@ import { ai } from '@/ai/genkit';
 import * as admin from 'firebase-admin';
 import { CreateUserInputSchema, CreateUserOutputSchema, type CreateUserInput, type CreateUserOutput } from './user-types';
 
-
-// Initialize Firebase Admin SDK if not already initialized
-if (!admin.apps.length) {
-  admin.initializeApp();
-}
-
-const db = admin.firestore();
-const auth = admin.auth();
-
 // Exported wrapper function to be called from the client
 export async function createUser(input: CreateUserInput): Promise<CreateUserOutput> {
   return createUserFlow(input);
@@ -32,49 +23,53 @@ const createUserFlow = ai.defineFlow(
   },
   async (input) => {
     try {
+      // Initialize Firebase Admin SDK if not already initialized.
+      // This ensures the SDK is ready within the flow's execution context.
+      if (!admin.apps.length) {
+        admin.initializeApp();
+      }
+      const auth = admin.auth();
+      const db = admin.firestore();
+
       let userRecord;
-      let isNewUser = false;
+      
       try {
-        // Check if user already exists in Auth
+        // Check if a user with this email already exists in Firebase Auth.
         userRecord = await auth.getUserByEmail(input.email);
       } catch (error: any) {
         if (error.code === 'auth/user-not-found') {
-          // User does not exist, so create them in Auth
+          // If the user does not exist, create them in Firebase Authentication.
           userRecord = await auth.createUser({
             email: input.email,
             displayName: `${input.firstName} ${input.lastName}`,
-            // We create the user with a strong random password.
-            // The user must use the "Send Password Reset" feature to log in.
+            // A temporary random password is created. The user will need to use
+            // the "reset password" flow to log in for the first time.
             password: Math.random().toString(36).slice(-10),
           });
-          isNewUser = true;
         } else {
-          // A different auth error occurred
+          // If another auth-related error occurs, re-throw it to be caught by the outer block.
           throw error;
         }
       }
 
+      // At this point, userRecord is guaranteed to be a valid Firebase Auth user record.
       const { uid } = userRecord;
       const userDocRef = db.collection('users').doc(uid);
-      const userDoc = await userDocRef.get();
 
-      // Create Firestore profile only if it doesn't already exist
-      if (!userDoc.exists) {
-        await userDocRef.set({
-          uid,
-          email: input.email,
-          firstName: input.firstName,
-          lastName: input.lastName,
-          role: input.role,
-          courseId: input.courseId,
-          status: 'active', // Default status for new users
-        });
-      } else if (isNewUser) {
-        // This is an unlikely edge case where an auth user was created but the Firestore
-        // doc already existed for that UID. We can ignore it or update the doc.
-        // For now, we'll assume the existing doc is fine.
-      }
-      
+      // Create the user's profile document in Firestore.
+      // Using set with merge:true prevents overwriting if a document somehow already exists,
+      // while still creating it if it's missing.
+      await userDocRef.set({
+        uid,
+        email: input.email,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        role: input.role,
+        courseId: input.courseId,
+        status: 'active', // All new users default to 'active'.
+      }, { merge: true });
+
+      // Return a success response with the UID of the created/verified user.
       return { success: true, uid };
 
     } catch (error: any) {
@@ -85,6 +80,7 @@ const createUserFlow = ai.defineFlow(
       } else if (error.message) {
           errorMessage = error.message;
       }
+      // Return a failure response with a specific error message.
       return { success: false, error: errorMessage };
     }
   }
