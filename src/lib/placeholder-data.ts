@@ -56,6 +56,12 @@ export const sellers: Seller[] = [
     location: { lat: 36.58, lng: -121.94 },
     status: 'active',
   },
+  {
+    id: '2',
+    name: 'Pebble Beach',
+    location: { lat: 36.58, lng: -121.94 },
+    status: 'active',
+  },
 ];
 
 export const menus: Record<string, MenuItem[]> = {
@@ -69,14 +75,16 @@ export const menus: Record<string, MenuItem[]> = {
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
-    { id: 'an-item-4', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
+    { id: 'an-item-4', 'name': 'Classic Domestic Beer', description: 'A crisp, light, and refreshing American lager.', price: 4.00, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
+    { id: 'an-item-5', 'name': 'Craft IPA', 'description': 'A hoppy and aromatic India Pale Ale from a local brewery.', price: 6.50, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
+    { id: 'an-item-6', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
   ]
 };
 
 export const orders: Order[] = [
     {
-        id: 'order-1',
-        sellerId: '1',
+        id: 'order-123',
+        sellerId: '2',
         buyerLocation: { lat: 36.575, lng: -121.948 },
         status: 'In Progress',
         items: [

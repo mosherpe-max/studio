@@ -82,14 +82,18 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth, useFirebaseApp } from '@/firebase';
 import { useRouter } from 'next/navigation';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth';
+import { getFirestore as getSecondaryFirestore, doc as docSecondary, setDoc as setDocSecondary } from 'firebase/firestore';
+
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import { createUser } from '@/ai/flows/create-user-flow';
-import type { UserRole } from '@/ai/flows/user-types';
+import type { UserRole } from '@/lib/placeholder-data';
+
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
@@ -127,6 +131,7 @@ const userSchema = z.object({
 type UserWithCourse = UserProfile & { courseName: string };
 
 function AdminDashboardTables() {
+    const mainApp = useFirebaseApp();
     const firestore = useFirestore();
     const auth = useAuth();
     const { toast } = useToast();
@@ -282,7 +287,7 @@ function AdminDashboardTables() {
     }
 
     const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
-        if (!firestore) {
+        if (!firestore || !mainApp) {
           toast({ variant: 'destructive', title: 'Error', description: 'Database service not available.' });
           return;
         }
@@ -300,31 +305,67 @@ function AdminDashboardTables() {
             });
             toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s profile has been updated.` });
           } else {
-            // Logic for creating a new user
-            const result = await createUser({
+            // This is the secure, client-side approach to creating a user and their data.
+            const tempAppName = `create-user-${Date.now()}`;
+            const secondaryApp = initializeApp(mainApp.options, tempAppName);
+            const secondaryAuth = getAuth(secondaryApp);
+            const secondaryDb = getSecondaryFirestore(secondaryApp);
+      
+            try {
+              // 1. Create the user in Firebase Auth with the secondary app instance.
+              // A random password is used; the user must reset it.
+              const randomPassword = Math.random().toString(36).slice(-10);
+              const tempUserCredential = await createUserWithEmailAndPassword(secondaryAuth, values.email, randomPassword);
+              const newUser = tempUserCredential.user;
+      
+              // 2. Create the user's profile document in Firestore using their new UID.
+              const userDocRef = docSecondary(secondaryDb, "users", newUser.uid);
+              await setDocSecondary(userDocRef, {
+                uid: newUser.uid,
                 email: values.email,
+                courseId: values.courseId,
+                role: values.role as UserRole,
                 firstName: values.firstName,
                 lastName: values.lastName,
-                role: values.role as UserRole,
-                courseId: values.courseId,
-            });
-    
-            if (result.success) {
-                toast({
-                    title: 'User Created Successfully',
-                    description: `Account for ${values.email} is ready. A password reset email can now be sent.`
-                });
-            } else {
-                // If the flow reports an error (e.g., user exists), show it.
-                throw new Error(result.error || 'An unknown error occurred during user creation.');
+                status: 'active',
+              });
+      
+              toast({
+                title: 'User Created Successfully',
+                description: `Account for ${values.email} is ready. A password reset email can now be sent.`
+              });
+      
+            } finally {
+                // 3. IMPORTANT: Always sign out the temporary user and clean up the secondary app.
+                await firebaseSignOut(getAuth(secondaryApp));
+                await deleteApp(secondaryApp);
             }
           }
         } catch (error) {
           console.error('Error submitting user form:', error);
+          let errorMessage = 'An unknown error occurred.';
+          if (error instanceof FirebaseError) {
+            switch (error.code) {
+                case 'auth/email-already-in-use':
+                    errorMessage = 'This email is already in use by another account.';
+                    break;
+                case 'auth/invalid-email':
+                    errorMessage = 'The email address is not valid.';
+                    break;
+                case 'auth/weak-password':
+                    errorMessage = 'The password is too weak.';
+                    break;
+                default:
+                    errorMessage = error.message;
+                    break;
+            }
+          } else if (error instanceof Error) {
+            errorMessage = error.message;
+          }
           toast({
             variant: 'destructive',
             title: 'Operation Failed',
-            description: (error as Error).message,
+            description: errorMessage,
           });
         } finally {
           setIsSubmittingUser(false);
@@ -372,13 +413,12 @@ function AdminDashboardTables() {
             return;
         }
 
-        // A server-side function would be needed to delete the Auth user.
-        // This client-side action only removes the Firestore record.
         const userDocRef = doc(firestore, 'users', userToDelete.uid);
 
         try {
             await deleteDoc(userDocRef);
-
+            // Note: Deleting the Firebase Auth user requires a backend function (or Admin SDK)
+            // This is a common pattern: disable/delete the profile, then an admin cleans up the auth user.
             toast({
                 title: 'User Profile Deleted',
                 description: `Profile for ${userToDelete.email} removed. IMPORTANT: Their login must be deleted separately from the Firebase Console.`,
@@ -1360,3 +1400,5 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    
