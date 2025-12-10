@@ -85,7 +85,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
 import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
@@ -274,87 +274,87 @@ function AdminDashboardTables() {
         }
     }
 
-    const createFirestoreUserProfile = useCallback(async (uid: string, data: Omit<UserProfile, 'uid' | 'status'>) => {
-        if (!firestore) return;
-    
-        const userProfile: UserProfile = {
-            ...data,
-            uid: uid,
-            status: 'active',
-        };
-    
-        const newUserRef = doc(firestore, 'users', uid);
-        await setDoc(newUserRef, userProfile);
-        
-    }, [firestore]);
-
     const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
-        if (!firestore || !auth) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Firebase services not available.' });
-            return;
-        }
-
-        const profileData = {
-            email: values.email,
-            courseId: values.courseId,
-            role: values.role as UserRole,
-            firstName: values.firstName,
-            lastName: values.lastName,
-        };
-
+      if (!firestore || !auth) {
+        toast({
+          variant: 'destructive',
+          title: 'Error',
+          description: 'Firebase services not available.',
+        });
+        return;
+      }
+  
+      const profileData = {
+        email: values.email,
+        courseId: values.courseId,
+        role: values.role as UserRole,
+        firstName: values.firstName,
+        lastName: values.lastName,
+      };
+  
+      try {
         if (editingUser) {
-            // Logic for updating an existing user
-            const userRef = doc(firestore, 'users', editingUser.uid);
-            try {
-                await updateDoc(userRef, profileData);
-                toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
-            } catch (error) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Update Failed',
-                    description: (error as Error).message || 'Could not update user profile.',
-                });
-            }
+          // Update existing user's Firestore profile
+          const userRef = doc(firestore, 'users', editingUser.uid);
+          await updateDoc(userRef, profileData);
+          toast({
+            title: 'User Updated',
+            description: `${values.firstName} ${values.lastName}'s profile has been updated.`,
+          });
         } else {
-            // Logic for creating a new user
-            try {
-                // Generate a temporary password. The user will be prompted to reset it.
-                const tempPassword = `koop${Math.random().toString().slice(2, 10)}`;
-                const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
-                const uid = userCredential.user.uid;
-                
-                await createFirestoreUserProfile(uid, profileData);
-                
-                toast({
-                    title: 'User Created Successfully',
-                    description: `Account for ${values.email} created. A password reset email can now be sent.`,
-                });
+          // Create new user (auth and Firestore profile)
+          // Generate a temporary password. The user will be prompted to reset it.
+          const tempPassword = `koop${Math.random().toString().slice(2, 10)}`;
+          
+          try {
+            const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
+            const uid = userCredential.user.uid;
+            
+            const userProfile: UserProfile = {
+              ...profileData,
+              uid: uid,
+              status: 'active',
+            };
     
-            } catch (error) {
-                if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
-                    // This is the self-healing part. We cannot get the UID of an existing user on the client.
-                    // We must inform the admin about the situation.
-                    toast({
-                        variant: 'destructive',
-                        title: 'User Login Exists',
-                        description: `A login for ${values.email} already exists. To manage this user, you must delete their account from the Firebase Authentication console first, then re-add them here.`,
-                        duration: 10000,
-                    });
-                } else {
-                    toast({
-                        variant: 'destructive',
-                        title: 'Creation Failed',
-                        description: (error as Error).message || 'An unexpected error occurred during user creation.',
-                    });
-                }
+            const newUserRef = doc(firestore, 'users', uid);
+            await setDoc(newUserRef, userProfile);
+            
+            toast({
+              title: 'User Created Successfully',
+              description: `Account for ${values.email} created. A password reset email can now be sent.`,
+            });
+  
+          } catch (error) {
+            if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
+              // This is the self-healing part.
+              // We cannot get the UID of an existing user on the client, so we can't create their profile.
+              // Instruct the admin on how to resolve this manually.
+              toast({
+                  variant: 'destructive',
+                  title: 'User Login Exists',
+                  description: `A login for ${values.email} already exists, but their profile document is missing. Please delete their account from the Firebase Authentication console, then re-add them here to create both records correctly.`,
+                  duration: 15000,
+              });
+            } else {
+              // Handle other auth creation errors
+              throw error;
             }
+          }
         }
-    
+      } catch (error) {
+        console.error('Error in onUserSubmit:', error);
+        toast({
+          variant: 'destructive',
+          title: 'Operation Failed',
+          description: (error as Error).message || 'An unexpected error occurred.',
+        });
+      } finally {
         setIsUserDialogOpen(false);
         userForm.reset();
         setEditingUser(null);
+      }
     };
-
+    
     function openEditUserDialog(user: UserWithCourse) {
         setEditingUser(user);
         const selectedSeller = sellers?.find(s => s.id === user.courseId);
@@ -1143,23 +1143,52 @@ function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
 
     async function onAdminSubmit(values: z.infer<typeof adminSchema>) {
         if (!firestore || !user) return;
-        const newAdminRef = doc(firestore, 'roles_koop_admin', user.uid);
-        const adminData = {
-          id: values.uid,
-          username: values.email.split('@')[0],
-          email: values.email,
-          firstName: values.firstName,
-          lastName: values.lastName,
-          isActive: true,
-        };
-        await setDoc(newAdminRef, adminData, { merge: true });
-        toast({
-          title: 'Koop Admin Added',
-          description: `${values.firstName} ${values.lastName} is now an admin.`,
-        });
-        adminForm.reset();
-        setIsKoopAdminDialogOpen(false);
-        onAdminCreated();
+        
+        try {
+            const batch = writeBatch(firestore);
+
+            const adminRoleRef = doc(firestore, 'roles_koop_admin', user.uid);
+            const adminData = {
+                id: values.uid,
+                username: values.email.split('@')[0],
+                email: values.email,
+                firstName: values.firstName,
+                lastName: values.lastName,
+                isActive: true,
+            };
+            batch.set(adminRoleRef, adminData);
+
+            const userProfileRef = doc(firestore, 'users', user.uid);
+            const userProfileData = {
+                uid: values.uid,
+                email: values.email,
+                courseId: '0', // Special ID for Koop Admins
+                role: 'Seller', // Default role, can be changed later
+                firstName: values.firstName,
+                lastName: values.lastName,
+                status: 'active'
+            };
+            batch.set(userProfileRef, userProfileData);
+
+            await batch.commit();
+
+            toast({
+              title: 'Koop Admin Created',
+              description: `${values.firstName} ${values.lastName} is now the first admin.`,
+            });
+            onAdminCreated();
+
+        } catch (error) {
+            console.error("Failed to create first admin:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Setup Failed',
+                description: 'Could not create the first administrator. Please try again.',
+            });
+        } finally {
+            adminForm.reset();
+            setIsKoopAdminDialogOpen(false);
+        }
     }
     
     return (
@@ -1276,11 +1305,16 @@ export default function AdminDashboard() {
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
     const router = useRouter();
-    const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
+    const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin' | 'redirecting'>('loading');
   
     useEffect(() => {
-        if (isUserLoading || !firestore) return;
+        if (isUserLoading || !firestore) {
+            setAuthStatus('loading');
+            return;
+        };
+
         if (!user) {
+          setAuthStatus('redirecting');
           router.push('/admin/login');
           return;
         }
@@ -1293,7 +1327,6 @@ export default function AdminDashboard() {
             if (docSnap.exists() && docSnap.data().isActive) {
               setAuthStatus('admin');
             } else {
-              // Now check if ANY admin exists at all
               const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
               const q = query(rolesCollectionRef, limit(1));
               const collectionSnap = await getDocs(q);
@@ -1305,9 +1338,9 @@ export default function AdminDashboard() {
               }
             }
           } catch (error) {
+            console.error("Permission check failed, assuming non-admin.", error);
             // This catch block will handle permission errors if a non-admin tries to query the roles collection.
             // We can safely assume they are not an admin.
-            console.error("Permission check failed, assuming non-admin.", error);
             setAuthStatus('no-admin');
           }
         };
@@ -1315,7 +1348,7 @@ export default function AdminDashboard() {
         checkAdminStatus();
       }, [user, firestore, isUserLoading, router]);
   
-    if (authStatus === 'loading' || isUserLoading) {
+    if (authStatus === 'loading' || authStatus === 'redirecting' || isUserLoading) {
       return (
         <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
           <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -1351,9 +1384,12 @@ export default function AdminDashboard() {
       return <AdminDashboardTables />;
     }
     
+    // Fallback, should not be reached
     return null;
 }
   
+
+    
 
     
 
