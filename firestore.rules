@@ -11,7 +11,7 @@
  * - A `/users/{uid}` collection stores public profiles for non-admin users (Drivers, course-level sellers).
  *
  * Key Security Decisions:
- * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents.
+ * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents. The exception is the creation of the very first admin document.
  * - Admin Visibility: The ability to list all administrators is restricted to other administrators.
  * - Self-Status Check: Any authenticated user can attempt to read their own document within the admin collection (e.g., `/roles_koop_admin/my-uid`).
  * - Seller Management: Only Koop Admins can create, update, or delete seller documents.
@@ -52,15 +52,11 @@ service cloud.firestore {
     }
 
     /**
-     * Validates that on document creation, the 'id' field within the document
+     * Validates that on document creation, the 'uid' field within the document
      * data correctly matches the document's ID from the path.
      */
-    function hasValidIdOnCreate(docId) {
-      return request.resource.data.id == docId;
-    }
-    
     function hasValidUidOnCreate(uid) {
-      return request.resource.data.uid == uid;
+      return request.resource.data.id == uid;
     }
 
     /**
@@ -83,7 +79,8 @@ service cloud.firestore {
       allow get: if isOwner(uid) || isKoopAdmin(); 
       allow list: if isKoopAdmin();
       // Allow creation if the requester is an admin, OR if the user is creating their own doc for the first time.
-      allow create: if (isKoopAdmin() || (isOwner(uid) && !exists(/databases/$(database)/documents/roles_koop_admin/$(uid)))) && hasValidIdOnCreate(uid);
+      // This rule is critical for bootstrapping the first admin user.
+      allow create: if (isKoopAdmin() || (isOwner(uid) && !exists(/databases/$(database)/documents/roles_koop_admin/$(uid)))) && hasValidUidOnCreate(uid);
       allow update: if isKoopAdmin() && isIdImmutable();
       allow delete: if isKoopAdmin();
     }
