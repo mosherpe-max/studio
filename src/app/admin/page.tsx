@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -52,6 +52,7 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
+    AlertDialogTrigger,
   } from "@/components/ui/alert-dialog"
 import { Badge } from '@/components/ui/badge';
 import {
@@ -86,7 +87,7 @@ import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
-import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser as deleteAuthUser } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 
 const adminSchema = z.object({
@@ -135,6 +136,8 @@ function AdminDashboardTables() {
     const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
     const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
     const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
+    const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
+    const [isDeleteUserAlertOpen, setIsDeleteUserAlertOpen] = useState(false);
 
     const adminRolesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -271,23 +274,39 @@ function AdminDashboardTables() {
         }
     }
 
+    const createFirestoreUserProfile = useCallback(async (uid: string, data: Omit<UserProfile, 'uid' | 'status'>) => {
+        if (!firestore) return;
+    
+        const userProfile: UserProfile = {
+            ...data,
+            uid: uid,
+            status: 'active',
+        };
+    
+        const newUserRef = doc(firestore, 'users', uid);
+        await setDoc(newUserRef, userProfile);
+        
+    }, [firestore]);
+
     const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
         if (!firestore || !auth) {
             toast({ variant: 'destructive', title: 'Error', description: 'Firebase services not available.' });
             return;
         }
-    
+
+        const profileData = {
+            email: values.email,
+            courseId: values.courseId,
+            role: values.role as UserRole,
+            firstName: values.firstName,
+            lastName: values.lastName,
+        };
+
         if (editingUser) {
             // Logic for updating an existing user
             const userRef = doc(firestore, 'users', editingUser.uid);
-            const updatedProfile: Partial<UserProfile> = {
-                courseId: values.courseId,
-                role: values.role as UserRole,
-                firstName: values.firstName,
-                lastName: values.lastName,
-            };
             try {
-                await updateDoc(userRef, updatedProfile);
+                await updateDoc(userRef, profileData);
                 toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s details have been updated.` });
             } catch (error) {
                 toast({
@@ -298,22 +317,13 @@ function AdminDashboardTables() {
             }
         } else {
             // Logic for creating a new user
-            let uid: string | undefined;
             try {
-                const userCredential = await createUserWithEmailAndPassword(auth, values.email, `koop${Math.random().toString().slice(2, 10)}`);
-                uid = userCredential.user.uid;
+                // Generate a temporary password. The user will be prompted to reset it.
+                const tempPassword = `koop${Math.random().toString().slice(2, 10)}`;
+                const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
+                const uid = userCredential.user.uid;
                 
-                const userProfile: UserProfile = {
-                    uid: uid,
-                    email: values.email,
-                    courseId: values.courseId,
-                    role: values.role as UserRole,
-                    firstName: values.firstName,
-                    lastName: values.lastName,
-                    status: 'active',
-                };
-                const newUserRef = doc(firestore, 'users', uid);
-                await setDoc(newUserRef, userProfile);
+                await createFirestoreUserProfile(uid, profileData);
                 
                 toast({
                     title: 'User Created Successfully',
@@ -322,20 +332,19 @@ function AdminDashboardTables() {
     
             } catch (error) {
                 if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
-                   // This is the self-healing part. If the auth user exists, but we failed to create the firestore doc,
-                   // we don't have the UID client-side. The admin must delete the user from the console and re-add.
-                   toast({
+                    // This is the self-healing part. We cannot get the UID of an existing user on the client.
+                    // We must inform the admin about the situation.
+                    toast({
                         variant: 'destructive',
                         title: 'User Login Exists',
-                        description: `A login for ${values.email} already exists. To manage this user, please delete their account from the Firebase Authentication console and add them again here.`,
-                        duration: 10000
+                        description: `A login for ${values.email} already exists. To manage this user, you must delete their account from the Firebase Authentication console first, then re-add them here.`,
+                        duration: 10000,
                     });
-
                 } else {
                     toast({
                         variant: 'destructive',
                         title: 'Creation Failed',
-                        description: (error as Error).message || 'An unexpected error occurred.',
+                        description: (error as Error).message || 'An unexpected error occurred during user creation.',
                     });
                 }
             }
@@ -379,27 +388,44 @@ function AdminDashboardTables() {
         }
     }
 
-    async function deleteUser(userToDelete: UserProfile) {
-        if (!firestore) return;
-        const userRef = doc(firestore, 'users', userToDelete.uid);
-        
+    const handleDeleteUser = useCallback(async () => {
+        if (!firestore || !userToDelete) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Could not delete user. Service or user data missing.' });
+            return;
+        }
+
+        const userDocRef = doc(firestore, 'users', userToDelete.uid);
+
         try {
-            // Deleting the Firestore document. The Auth user must be deleted from the console.
-            await deleteDoc(userRef);
+            // IMPORTANT: Deleting the auth user is a destructive action that requires re-authentication
+            // and cannot be safely done here without a more complex server-side setup.
+            // For a client-side admin panel, the primary safe action is to delete the Firestore profile.
+            // The auth account can be disabled or deleted from the Firebase Console by a project admin.
+
+            await deleteDoc(userDocRef);
+
             toast({
                 title: 'User Profile Deleted',
-                description: `The user profile for ${userToDelete.email} has been removed. IMPORTANT: Their login account must be deleted separately from the Firebase Console.`,
+                description: `The user profile for ${userToDelete.email} has been removed. IMPORTANT: Their login account must be managed separately from the Firebase Console.`,
                 duration: 10000
             });
         } catch (error) {
             console.error("Failed to delete user profile:", error);
             toast({
-                title: 'Deletion Failed',
-                description: 'Could not delete user profile. See console for details.',
+                title: 'Profile Deletion Failed',
+                description: `Could not delete profile for ${userToDelete.email}. See console for details.`,
                 variant: 'destructive',
             });
+        } finally {
+            setIsDeleteUserAlertOpen(false);
+            setUserToDelete(null);
         }
-    }
+    }, [firestore, userToDelete, toast]);
+
+    const openDeleteUserDialog = (user: UserProfile) => {
+        setUserToDelete(user);
+        setIsDeleteUserAlertOpen(true);
+    };
       
     async function sendResetEmail(email: string) {
         if (!auth) return;
@@ -894,7 +920,7 @@ function AdminDashboardTables() {
                             </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                            <AlertDialog>
+
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" className="h-8 w-8 p-0">
@@ -922,7 +948,10 @@ function AdminDashboardTables() {
                                     <AlertDialogTrigger asChild>
                                         <DropdownMenuItem
                                         className="text-red-600"
-                                        onSelect={(e) => e.preventDefault()}
+                                        onSelect={(e) => {
+                                            e.preventDefault();
+                                            openDeleteUserDialog(user);
+                                        }}
                                         >
                                         <Trash2 className="mr-2 h-4 w-4" />
                                         Delete User
@@ -930,22 +959,6 @@ function AdminDashboardTables() {
                                     </AlertDialogTrigger>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                        This action cannot be undone. This will permanently delete the user profile for
-                                        <span className="font-bold"> {user.email}</span>. The user's login must be deleted separately.
-                                    </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => deleteUser(user)}>
-                                        Continue
-                                    </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
                             </TableCell>
                         </TableRow>
                         ))
@@ -1076,6 +1089,24 @@ function AdminDashboardTables() {
                     </Form>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={isDeleteUserAlertOpen} onOpenChange={setIsDeleteUserAlertOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete the user profile for
+                            <span className="font-bold"> {userToDelete?.email}</span>. Their login account must be managed separately in the Firebase Console.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDeleteUser}>
+                            Continue
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             </div>
         </div>
     )
@@ -1248,41 +1279,43 @@ export default function AdminDashboard() {
     const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
   
     useEffect(() => {
-      async function checkAdminStatus() {
         if (isUserLoading || !firestore) return;
         if (!user) {
           router.push('/admin/login');
           return;
         }
-        
-        try {
-          // Check if the current user is an admin
-          const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-          const docSnap = await getDoc(adminDocRef);
-  
-          if (docSnap.exists() && docSnap.data().isActive) {
-            setAuthStatus('admin');
-          } else {
-            // Check if ANY admin exists to determine if this is the first setup
-            const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
-            const q = query(rolesCollectionRef, limit(1));
-            const collectionSnap = await getDocs(q);
-  
-            if (collectionSnap.empty) {
-              setAuthStatus('first-admin');
+    
+        // Separate async function to handle the logic
+        const checkAdminStatus = async () => {
+          try {
+            // Check if the current user is an admin
+            const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
+            const docSnap = await getDoc(adminDocRef);
+    
+            if (docSnap.exists() && docSnap.data().isActive) {
+              setAuthStatus('admin');
             } else {
-              setAuthStatus('no-admin');
+              // Check if ANY admin exists to determine if this is the first setup
+              const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+              const q = query(rolesCollectionRef, limit(1));
+              const collectionSnap = await getDocs(q);
+    
+              if (collectionSnap.empty) {
+                setAuthStatus('first-admin');
+              } else {
+                setAuthStatus('no-admin');
+              }
             }
+          } catch (error) {
+            // This can happen if a non-admin tries to read the admin doc, which is a valid scenario.
+            // Or if they try to query the collection.
+            console.error("Permission check failed, assuming non-admin.", error);
+            setAuthStatus('no-admin');
           }
-        } catch (error) {
-          // This can happen if a non-admin tries to query the admin collection.
-          // We can safely assume they are not an admin.
-          console.error("Permission check failed, assuming non-admin.", error);
-          setAuthStatus('no-admin');
-        }
-      }
-      checkAdminStatus();
-    }, [user, firestore, isUserLoading, router]);
+        };
+    
+        checkAdminStatus();
+      }, [user, firestore, isUserLoading, router]);
   
     if (authStatus === 'loading' || isUserLoading) {
       return (
@@ -1323,3 +1356,5 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    
