@@ -87,8 +87,9 @@ import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
-import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
+import { createUser } from '@/ai/flows/create-user-flow';
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
@@ -138,6 +139,8 @@ function AdminDashboardTables() {
     const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
     const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
     const [isDeleteUserAlertOpen, setIsDeleteUserAlertOpen] = useState(false);
+    const [isSubmittingUser, setIsSubmittingUser] = useState(false);
+
 
     const adminRolesQuery = useMemoFirebase(() => {
         if (!firestore) return null;
@@ -279,90 +282,57 @@ function AdminDashboardTables() {
     }
 
     const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
-      if (!firestore || !auth) {
-        toast({
-          variant: 'destructive',
-          title: 'Error',
-          description: 'Firebase services not available.',
-        });
-        return;
-      }
-    
-      const isEditing = !!editingUser;
-    
-      const profileData = {
-        email: values.email,
-        courseId: values.courseId,
-        role: values.role as UserRole,
-        firstName: values.firstName,
-        lastName: values.lastName,
-        status: isEditing ? editingUser.status : 'active',
-      };
-    
-      try {
-        if (isEditing) {
-          const userRef = doc(firestore, 'users', editingUser.uid);
-          await updateDoc(userRef, {
-            courseId: values.courseId,
-            role: values.role,
-            firstName: values.firstName,
-            lastName: values.lastName,
-          });
-    
-          toast({
-            title: 'User Updated',
-            description: `${values.firstName} ${values.lastName}'s profile has been updated.`,
-          });
-    
-        } else {
-            // This is a simplified client-side-only approach.
-            // A robust solution would use a server-side function to handle this transactionally.
-            // This function would check for existing users and create auth/db records atomically.
-            try {
-                // 1. Create user in Auth
-                const tempPassword = `koop${Math.random().toString().slice(2, 10)}`;
-                const userCredential = await createUserWithEmailAndPassword(auth, values.email, tempPassword);
-                const { uid } = userCredential.user;
-
-                // 2. Create profile in Firestore
-                const userProfile: UserProfile = { ...profileData, uid };
-                const newUserRef = doc(firestore, 'users', uid);
-                await setDoc(newUserRef, userProfile);
-
-                toast({
-                    title: 'User Created',
-                    description: `Account for ${values.email} created. They can now receive a password reset email.`,
-                });
-
-            } catch (error) {
-                if (error instanceof FirebaseError && error.code === 'auth/email-already-in-use') {
-                    // This error means we can't create the user.
-                    // A proper solution would be a Callable Function to find the UID server-side.
-                    // Since we can't do that on the client, we inform the admin.
-                    toast({
-                        variant: 'destructive',
-                        title: 'User Already Exists',
-                        description: `A login for ${values.email} already exists. To manage them, delete their Auth account from the Firebase Console first.`,
-                        duration: 10000,
-                    });
-                } else {
-                    throw error;
-                }
-            }
+        if (!firestore) {
+          toast({ variant: 'destructive', title: 'Error', description: 'Database service not available.' });
+          return;
         }
-      } catch (error) {
-        console.error('Error in onUserSubmit:', error);
-        toast({
-          variant: 'destructive',
-          title: 'Operation Failed',
-          description: (error as Error).message || 'An unexpected error occurred.',
-        });
-      } finally {
-        setIsUserDialogOpen(false);
-        userForm.reset();
-        setEditingUser(null);
-      }
-    };
+        setIsSubmittingUser(true);
+      
+        try {
+          if (editingUser) {
+            // Logic for updating an existing user's profile
+            const userRef = doc(firestore, 'users', editingUser.uid);
+            await updateDoc(userRef, {
+              courseId: values.courseId,
+              role: values.role,
+              firstName: values.firstName,
+              lastName: values.lastName,
+            });
+            toast({ title: 'User Updated', description: `${values.firstName} ${values.lastName}'s profile has been updated.` });
+          } else {
+            // Logic for creating a new user
+            const result = await createUser({
+                email: values.email,
+                firstName: values.firstName,
+                lastName: values.lastName,
+                role: values.role as UserRole,
+                courseId: values.courseId,
+            });
+    
+            if (result.success) {
+                toast({
+                    title: 'User Created Successfully',
+                    description: `Account for ${values.email} is ready. A password reset email can now be sent.`
+                });
+            } else {
+                // If the flow reports an error (e.g., user exists), show it.
+                throw new Error(result.error || 'An unknown error occurred during user creation.');
+            }
+          }
+        } catch (error) {
+          console.error('Error submitting user form:', error);
+          toast({
+            variant: 'destructive',
+            title: 'Operation Failed',
+            description: (error as Error).message,
+          });
+        } finally {
+          setIsSubmittingUser(false);
+          setIsUserDialogOpen(false);
+          userForm.reset();
+          setEditingUser(null);
+        }
+      };
 
     function openEditUserDialog(user: UserWithCourse) {
         setEditingUser(user);
@@ -402,6 +372,8 @@ function AdminDashboardTables() {
             return;
         }
 
+        // A server-side function would be needed to delete the Auth user.
+        // This client-side action only removes the Firestore record.
         const userDocRef = doc(firestore, 'users', userToDelete.uid);
 
         try {
@@ -1007,6 +979,7 @@ function AdminDashboardTables() {
                                 <Select
                                 onValueChange={field.onChange}
                                 value={field.value}
+                                disabled={isSubmittingUser}
                                 >
                                 <FormControl>
                                     <SelectTrigger>
@@ -1032,7 +1005,7 @@ function AdminDashboardTables() {
                             <FormItem>
                                 <FormLabel>User Email</FormLabel>
                                 <FormControl>
-                                <Input placeholder="e.g. driver@pebble.com" {...field} disabled={!!editingUser} />
+                                <Input placeholder="e.g. driver@pebble.com" {...field} disabled={!!editingUser || isSubmittingUser} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -1047,6 +1020,7 @@ function AdminDashboardTables() {
                                 <Select
                                 onValueChange={field.onChange}
                                 value={field.value}
+                                disabled={isSubmittingUser}
                                 >
                                 <FormControl>
                                     <SelectTrigger>
@@ -1071,7 +1045,7 @@ function AdminDashboardTables() {
                             <FormItem>
                                 <FormLabel>First Name</FormLabel>
                                 <FormControl>
-                                <Input placeholder="John" {...field} />
+                                <Input placeholder="John" {...field} disabled={isSubmittingUser} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -1083,7 +1057,7 @@ function AdminDashboardTables() {
                             render={({ field }) => (
                             <FormItem>
                                 <FormLabel>Last Name</FormLabel>                        <FormControl>
-                                <Input placeholder="Doe" {...field} />
+                                <Input placeholder="Doe" {...field} disabled={isSubmittingUser} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -1091,8 +1065,9 @@ function AdminDashboardTables() {
                         />
                         </div>
                         <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setIsUserDialogOpen(false)}>Cancel</Button>
-                        <Button type="submit">
+                        <Button type="button" variant="outline" onClick={() => setIsUserDialogOpen(false)} disabled={isSubmittingUser}>Cancel</Button>
+                        <Button type="submit" disabled={isSubmittingUser}>
+                            {isSubmittingUser && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             {editingUser ? 'Save Changes' : 'Add User'}
                         </Button>
                         </DialogFooter>
@@ -1122,7 +1097,6 @@ function AdminDashboardTables() {
         </div>
     )
 }
-
 
 function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
     const { user } = useUser();
@@ -1306,9 +1280,36 @@ export default function AdminDashboard() {
     const router = useRouter();
     const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin' | 'redirecting'>('loading');
   
+    const checkAdminStatus = useCallback(async () => {
+        if (!user || !firestore) return;
+
+        setAuthStatus('loading');
+        try {
+          const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
+          const docSnap = await getDoc(adminDocRef);
+  
+          if (docSnap.exists() && docSnap.data().isActive) {
+            setAuthStatus('admin');
+          } else {
+            const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
+            const q = query(rolesCollectionRef, limit(1));
+            const collectionSnap = await getDocs(q);
+  
+            if (collectionSnap.empty) {
+              setAuthStatus('first-admin');
+            } else {
+              setAuthStatus('no-admin');
+            }
+          }
+        } catch (error) {
+          console.error("Permission check failed, assuming non-admin.", error);
+          setAuthStatus('no-admin');
+        }
+      }, [user, firestore]);
+
     useEffect(() => {
         if (isUserLoading || !firestore) {
-            return; // Wait until user and firestore are available
+            return;
         };
 
         if (!user) {
@@ -1317,36 +1318,8 @@ export default function AdminDashboard() {
           return;
         }
     
-        const checkAdminStatus = async () => {
-          setAuthStatus('loading');
-          try {
-            const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
-            const docSnap = await getDoc(adminDocRef);
-    
-            if (docSnap.exists() && docSnap.data().isActive) {
-              setAuthStatus('admin');
-            } else {
-              // This query might fail for non-admins, which is handled by the catch block
-              const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
-              const q = query(rolesCollectionRef, limit(1));
-              const collectionSnap = await getDocs(q);
-    
-              if (collectionSnap.empty) {
-                setAuthStatus('first-admin');
-              } else {
-                setAuthStatus('no-admin');
-              }
-            }
-          } catch (error) {
-            console.error("Permission check failed, assuming non-admin.", error);
-            // This catch block handles permission errors if a non-admin tries to query the roles collection.
-            // We can safely assume they are not an admin.
-            setAuthStatus('no-admin');
-          }
-        };
-    
         checkAdminStatus();
-      }, [user, firestore, isUserLoading, router]);
+      }, [user, firestore, isUserLoading, router, checkAdminStatus]);
   
     if (authStatus === 'loading' || authStatus === 'redirecting') {
       return (
@@ -1358,7 +1331,7 @@ export default function AdminDashboard() {
     }
   
     if (authStatus === 'first-admin') {
-      return <FirstAdminSetup onAdminCreated={() => setAuthStatus('admin')} />;
+      return <FirstAdminSetup onAdminCreated={checkAdminStatus} />;
     }
     
     if (authStatus === 'no-admin') {
@@ -1380,22 +1353,10 @@ export default function AdminDashboard() {
       );
     }
   
-    // Only render the main dashboard if authStatus is 'admin'
     if (authStatus === 'admin') {
       return <AdminDashboardTables />;
     }
     
-    // Fallback for any other state (should not be reached)
     return null;
 }
   
-
-    
-
-    
-
-    
-
-    
-
-    
