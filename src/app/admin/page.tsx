@@ -1062,9 +1062,8 @@ export default function AdminDashboard() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const router = useRouter();
-
   const [authStatus, setAuthStatus] = useState<'loading' | 'admin' | 'no-admin' | 'first-admin'>('loading');
-  
+
   useEffect(() => {
     async function checkAdminStatus() {
       if (isUserLoading || !firestore) return;
@@ -1091,13 +1090,14 @@ export default function AdminDashboard() {
           }
         }
       } catch (error) {
-        console.error("Permission check failed:", error);
+        // This catch block will handle permission errors when a non-admin tries to check for the first admin.
+        // We can safely assume they are not an admin if this fails.
+        console.error("Permission check failed, assuming non-admin.", error);
         setAuthStatus('no-admin');
       }
     }
     checkAdminStatus();
   }, [user, firestore, isUserLoading, router]);
-
 
   if (authStatus === 'loading' || isUserLoading) {
     return (
@@ -1109,9 +1109,7 @@ export default function AdminDashboard() {
   }
 
   if (authStatus === 'first-admin') {
-    return (
-        <FirstAdminSetup onAdminCreated={() => setAuthStatus('admin')} />
-    );
+    return <FirstAdminSetup onAdminCreated={() => setAuthStatus('admin')} />;
   }
   
   if (authStatus === 'no-admin') {
@@ -1124,8 +1122,8 @@ export default function AdminDashboard() {
           <CardContent>
             <p>You are not authorized to view this page.</p>
             <p className="mt-2 text-sm text-muted-foreground">Please contact a system administrator to request access or log in with an admin account.</p>
-            <Button asChild className="mt-4" onClick={() => router.push('/admin/login')}>
-              <span>Go to Login</span>
+            <Button onClick={() => router.push('/admin/login')} className="mt-4">
+              Go to Login
             </Button>
           </CardContent>
         </Card>
@@ -1137,8 +1135,9 @@ export default function AdminDashboard() {
     return <AdminDashboardTables />;
   }
   
-  return null; // Should not be reached
+  return null;
 }
+
 
 function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
     const { user } = useUser();
@@ -1169,8 +1168,8 @@ function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
 
 
     function onAdminSubmit(values: z.infer<typeof adminSchema>) {
-        if (!firestore) return;
-        const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
+        if (!firestore || !user) return;
+        const newAdminRef = doc(firestore, 'roles_koop_admin', user.uid);
         const adminData = {
           id: values.uid,
           username: values.email.split('@')[0],
@@ -1298,10 +1297,3 @@ function FirstAdminSetup({ onAdminCreated }: { onAdminCreated: () => void }) {
         </div>
     );
 }
-
-    
-    
-
-    
-
-    
