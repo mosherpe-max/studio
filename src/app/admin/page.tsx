@@ -87,7 +87,7 @@ import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, deleteUser as deleteAuthUser } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 
 const adminSchema = z.object({
@@ -1285,17 +1285,15 @@ export default function AdminDashboard() {
           return;
         }
     
-        // Separate async function to handle the logic
         const checkAdminStatus = async () => {
           try {
-            // Check if the current user is an admin
             const adminDocRef = doc(firestore, 'roles_koop_admin', user.uid);
             const docSnap = await getDoc(adminDocRef);
     
             if (docSnap.exists() && docSnap.data().isActive) {
               setAuthStatus('admin');
             } else {
-              // Check if ANY admin exists to determine if this is the first setup
+              // Now check if ANY admin exists at all
               const rolesCollectionRef = collection(firestore, 'roles_koop_admin');
               const q = query(rolesCollectionRef, limit(1));
               const collectionSnap = await getDocs(q);
@@ -1307,8 +1305,8 @@ export default function AdminDashboard() {
               }
             }
           } catch (error) {
-            // This can happen if a non-admin tries to read the admin doc, which is a valid scenario.
-            // Or if they try to query the collection.
+            // This catch block will handle permission errors if a non-admin tries to query the roles collection.
+            // We can safely assume they are not an admin.
             console.error("Permission check failed, assuming non-admin.", error);
             setAuthStatus('no-admin');
           }
@@ -1356,5 +1354,7 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    
 
     
