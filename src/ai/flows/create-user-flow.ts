@@ -24,7 +24,7 @@ const createUserFlow = ai.defineFlow(
   async (input) => {
     try {
       // Initialize Firebase Admin SDK if not already initialized.
-      // This ensures the SDK is ready within the flow's execution context.
+      // In a managed environment, initializeApp() discovers credentials automatically.
       if (!admin.apps.length) {
         admin.initializeApp();
       }
