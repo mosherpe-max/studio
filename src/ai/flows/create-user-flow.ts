@@ -36,6 +36,7 @@ const createUserFlow = ai.defineFlow(
       try {
         // Check if a user with this email already exists in Firebase Auth.
         userRecord = await auth.getUserByEmail(input.email);
+        // If user exists, we will just ensure their Firestore profile is correct.
       } catch (error: any) {
         if (error.code === 'auth/user-not-found') {
           // If the user does not exist, create them in Firebase Authentication.
@@ -56,9 +57,7 @@ const createUserFlow = ai.defineFlow(
       const { uid } = userRecord;
       const userDocRef = db.collection('users').doc(uid);
 
-      // Create the user's profile document in Firestore.
-      // Using set with merge:true prevents overwriting if a document somehow already exists,
-      // while still creating it if it's missing.
+      // Create or update the user's profile document in Firestore.
       await userDocRef.set({
         uid,
         email: input.email,
@@ -66,22 +65,16 @@ const createUserFlow = ai.defineFlow(
         lastName: input.lastName,
         role: input.role,
         courseId: input.courseId,
-        status: 'active', // All new users default to 'active'.
-      }, { merge: true });
+        status: 'active', // All new or updated users are set to 'active'.
+      });
 
       // Return a success response with the UID of the created/verified user.
       return { success: true, uid };
 
     } catch (error: any) {
       console.error('Error in createUserFlow:', error);
-      let errorMessage = 'An unexpected server error occurred.';
-      if (error.code === 'auth/email-already-exists') {
-          errorMessage = 'A user with this email already exists in Firebase Authentication.';
-      } else if (error.message) {
-          errorMessage = error.message;
-      }
       // Return a failure response with a specific error message.
-      return { success: false, error: errorMessage };
+      return { success: false, error: error.message || 'An unexpected server error occurred.' };
     }
   }
 );

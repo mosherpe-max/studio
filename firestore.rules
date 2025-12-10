@@ -109,7 +109,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if isKoopAdmin() || isOwner(uid);
       allow list: if isKoopAdmin();
-      allow create: if isKoopAdmin() && hasValidUidOnCreate(uid);
+      allow create: if isKoopAdmin();
       allow update, delete: if isKoopAdmin();
     }
   }
