@@ -309,7 +309,6 @@ function AdminDashboardTables() {
             const tempAppName = `create-user-${Date.now()}`;
             const secondaryApp = initializeApp(mainApp.options, tempAppName);
             const secondaryAuth = getAuth(secondaryApp);
-            const secondaryDb = getSecondaryFirestore(secondaryApp);
       
             try {
               // 1. Create the user in Firebase Auth with the secondary app instance.
@@ -318,9 +317,10 @@ function AdminDashboardTables() {
               const tempUserCredential = await createUserWithEmailAndPassword(secondaryAuth, values.email, randomPassword);
               const newUser = tempUserCredential.user;
       
-              // 2. Create the user's profile document in Firestore using their new UID.
-              const userDocRef = docSecondary(secondaryDb, "users", newUser.uid);
-              await setDocSecondary(userDocRef, {
+              // 2. Create the user's profile document in Firestore using their new UID
+              // and the MAIN Firestore instance (which is authenticated as the admin).
+              const userDocRef = doc(firestore, "users", newUser.uid);
+              await setDoc(userDocRef, {
                 uid: newUser.uid,
                 email: values.email,
                 courseId: values.courseId,
@@ -1400,5 +1400,7 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    
 
     
