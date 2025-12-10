@@ -6,9 +6,9 @@
  */
 
 import { ai } from '@/ai/genkit';
-import { z } from 'genkit';
 import * as admin from 'firebase-admin';
-import type { UserRole } from '@/lib/placeholder-data';
+import { CreateUserInputSchema, CreateUserOutputSchema, type CreateUserInput, type CreateUserOutput, type UserRole } from './user-types';
+
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
@@ -17,22 +17,6 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const auth = admin.auth();
-
-export const CreateUserInputSchema = z.object({
-  email: z.string().email(),
-  firstName: z.string(),
-  lastName: z.string(),
-  role: z.enum(['Driver', 'Seller']),
-  courseId: z.string(),
-});
-export type CreateUserInput = z.infer<typeof CreateUserInputSchema>;
-
-export const CreateUserOutputSchema = z.object({
-  success: z.boolean(),
-  uid: z.string().optional(),
-  error: z.string().optional(),
-});
-export type CreateUserOutput = z.infer<typeof CreateUserOutputSchema>;
 
 // Exported wrapper function to be called from the client
 export async function createUser(input: CreateUserInput): Promise<CreateUserOutput> {

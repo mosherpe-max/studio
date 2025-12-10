@@ -34,7 +34,6 @@ import {
 } from 'lucide-react';
 import type {
   UserProfile,
-  UserRole,
 } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
@@ -90,6 +89,7 @@ import type { Seller } from '@/lib/placeholder-data';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { createUser } from '@/ai/flows/create-user-flow';
+import type { UserRole } from '@/ai/flows/user-types';
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
