@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -320,7 +321,12 @@ function AdminDashboardTables() {
 
         // --- Logic for CREATING a new user ---
         const secondaryAppName = 'secondary-auth-app';
-        const secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+        let secondaryApp;
+        try {
+            secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+        } catch (error) {
+            secondaryApp = getApp(secondaryAppName);
+        }
         const secondaryAuth = getAuthSecondary(secondaryApp);
         
         try {
@@ -373,8 +379,12 @@ function AdminDashboardTables() {
             });
         } finally {
             // 3. Clean up: sign out the new user from the secondary instance and delete the app
-            await signOut(secondaryAuth);
-            await deleteApp(secondaryApp);
+            if (secondaryAuth) {
+                await signOut(secondaryAuth);
+            }
+            if (secondaryApp) {
+                await deleteApp(secondaryApp);
+            }
             
             setIsSubmittingUser(false);
             setIsUserDialogOpen(false);
