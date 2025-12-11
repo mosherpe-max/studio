@@ -1,7 +1,7 @@
 
-"use client";
+'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -10,21 +10,76 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { KoopLogo } from '@/components/icons';
+import { useAuth, useUser } from '@/firebase';
+import { FirebaseError } from 'firebase/app';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { Loader2 } from 'lucide-react';
 
 export default function DriverLoginPage() {
   const router = useRouter();
   const { toast } = useToast();
+  const auth = useAuth();
+  const { user, isUserLoading } = useUser();
+
   const [email, setEmail] = useState('driver@birdie.com');
   const [password, setPassword] = useState('password');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!isUserLoading && user) {
+      router.push('/driver');
+    }
+  }, [user, isUserLoading, router]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    toast({
-      title: "Login Successful",
-      description: "Welcome! Your active orders are waiting.",
-    });
-    router.push('/driver');
+    setIsLoggingIn(true);
+    setError(null);
+
+    if (!auth) {
+        setError("Authentication service is not available.");
+        setIsLoggingIn(false);
+        return;
+    }
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      router.push('/driver');
+    } catch (loginError: unknown) {
+      let errorMessage = 'An unexpected error occurred. Please try again.';
+      if (loginError instanceof FirebaseError) {
+        switch (loginError.code) {
+          case 'auth/user-not-found':
+          case 'auth/wrong-password':
+          case 'auth/invalid-credential':
+            errorMessage = 'Invalid email or password.';
+            break;
+          case 'auth/invalid-email':
+            errorMessage = 'Please enter a valid email address.';
+            break;
+          default:
+            errorMessage = 'Login failed. Please check your credentials and try again.';
+            break;
+        }
+      }
+      setError(errorMessage);
+      toast({
+        variant: 'destructive',
+        title: 'Login Failed',
+        description: errorMessage,
+      });
+      setIsLoggingIn(false);
+    }
   };
+  
+  if (isUserLoading || user) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center justify-center min-h-[calc(100vh-8rem)] py-12">
@@ -45,6 +100,7 @@ export default function DriverLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                disabled={isLoggingIn}
               />
             </div>
             <div className="space-y-2">
@@ -62,9 +118,14 @@ export default function DriverLoginPage() {
                 required 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                disabled={isLoggingIn}
               />
             </div>
-            <Button type="submit" className="w-full">
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Button type="submit" className="w-full" disabled={isLoggingIn}>
+                {isLoggingIn && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
               Sign In
             </Button>
           </form>
