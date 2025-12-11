@@ -52,7 +52,7 @@ export interface UserProfile {
 export const sellers: Seller[] = [
   {
     id: '1',
-    name: 'Birdie Golf Course',
+    name: 'Demo Course 1',
     location: { lat: 36.58, lng: -121.94 },
     status: 'active',
   },

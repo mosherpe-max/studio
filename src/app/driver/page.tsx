@@ -1,17 +1,21 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { MapView } from '@/components/map';
-import { orders as mockOrders, getMenuBySellerId, getSellerById } from '@/lib/placeholder-data';
+import { orders as mockOrders, getMenuBySellerId, Seller } from '@/lib/placeholder-data';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { formatDistanceToNow } from 'date-fns';
-import { MapPin, CheckCircle } from 'lucide-react';
+import { MapPin, CheckCircle, Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useUser, useFirestore, useDoc } from '@/firebase';
+import { useMemoFirebase } from '@/firebase/provider';
+import { doc } from 'firebase/firestore';
 
 const OrderTime = ({ createdAt }: { createdAt: string }) => {
     const [relativeTime, setRelativeTime] = useState('');
@@ -38,16 +42,31 @@ const OrderTime = ({ createdAt }: { createdAt: string }) => {
     );
 };
 
-// For this mock, we'll assume the driver is associated with the first seller.
-const DRIVER_SELLER_ID = '1';
-
 export default function DriverDashboard() {
+    const router = useRouter();
+    const { user, isUserLoading } = useUser();
+    const firestore = useFirestore();
+
     const [isActive, setIsActive] = useState(true);
     const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number } | null>(null);
-    const seller = getSellerById(DRIVER_SELLER_ID);
-    
+
+    const userProfileRef = useMemoFirebase(() => user && firestore ? doc(firestore, 'users', user.uid) : null, [user, firestore]);
+    const { data: userProfile, isLoading: isProfileLoading } = useDoc(userProfileRef);
+
+    const sellerRef = useMemoFirebase(() => userProfile && firestore ? doc(firestore, 'sellers', userProfile.sellerId) : null, [userProfile, firestore]);
+    const { data: seller, isLoading: isSellerLoading } = useDoc<Seller>(sellerRef);
+
     // In a real app, orders would be fetched based on the logged-in driver's assigned course.
-    const orders = mockOrders.filter(o => o.sellerId === DRIVER_SELLER_ID && o.status !== 'Delivered');
+    const orders = useMemo(() => {
+        if (!seller) return [];
+        return mockOrders.filter(o => o.sellerId === seller.id && o.status !== 'Delivered');
+    }, [seller]);
+
+    useEffect(() => {
+        if (!isUserLoading && !user) {
+          router.push('/driver/login');
+        }
+      }, [user, isUserLoading, router]);
 
     const fetchDriverLocation = useCallback(() => {
         navigator.geolocation.getCurrentPosition(
@@ -59,8 +78,9 @@ export default function DriverDashboard() {
             },
             (error) => {
                 console.error("Error getting driver's location:", error);
-                // Fallback to a default location if geolocation fails
-                setDriverLocation({ lat: seller?.location.lat || 36.58, lng: seller?.location.lng || -121.94 });
+                if (seller) {
+                    setDriverLocation({ lat: seller.location.lat, lng: seller.location.lng });
+                }
             }
         );
     }, [seller]);
@@ -75,12 +95,37 @@ export default function DriverDashboard() {
     const allMarkers = driverLocation ? [{ ...driverLocation, type: 'driver' as const }, ...buyerLocations] : buyerLocations;
     const mapCenter = driverLocation;
 
+    if (isUserLoading || isProfileLoading || isSellerLoading) {
+        return (
+          <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+            <p className="ml-4">Loading Dashboard...</p>
+          </div>
+        );
+    }
+    
+    if (!userProfile || !seller) {
+        return (
+            <div className="container mx-auto px-4 py-8">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Error</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p>Could not load your driver profile or assigned course. Please contact an administrator.</p>
+                        <Button onClick={() => router.push('/driver/login')} className="mt-4">Go to Login</Button>
+                    </CardContent>
+                </Card>
+            </div>
+        )
+    }
+
     return (
         <div className="container mx-auto px-4 py-8">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center mb-6 gap-4">
                 <div>
                     <h1 className="text-3xl font-bold font-headline">Driver Dashboard</h1>
-                    {seller && <p className="text-lg text-muted-foreground">{seller.name}</p>}
+                    <p className="text-lg text-muted-foreground">{seller.name}</p>
                 </div>
                 <div className="flex items-center space-x-2">
                     <Switch id="active-status" checked={isActive} onCheckedChange={setIsActive} />
