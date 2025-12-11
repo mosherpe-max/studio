@@ -41,7 +41,7 @@ export default function HomePage() {
         <div className="absolute inset-0 bg-black/50" />
         <div className="container relative mx-auto px-4 text-center text-white">
           <h1 className="text-4xl font-bold tracking-tight sm:text-5xl md:text-6xl font-headline">
-            Never Miss a Swing
+            Turn Convenience into Revenue
           </h1>
           <p className="mt-4 max-w-2xl mx-auto text-lg text-neutral-200">
             Get drinks, snacks, and more delivered right to your location on the golf course.
