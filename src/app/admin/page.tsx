@@ -81,14 +81,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth, firebaseConfig } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
-import { sendPasswordResetEmail } from 'firebase/auth';
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import type { UserRole } from '@/lib/placeholder-data';
-import { createUser } from './actions';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth as getAuthSecondary } from 'firebase/auth';
 
 
 const adminSchema = z.object({
@@ -283,57 +283,103 @@ function AdminDashboardTables() {
 
     const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
         if (!firestore) {
-          toast({ variant: 'destructive', title: 'Error', description: 'Database service not available.' });
-          return;
+            toast({ variant: 'destructive', title: 'Error', description: 'Database service not available.' });
+            return;
         }
         setIsSubmittingUser(true);
     
+        // If we are editing a user, we just update their Firestore profile
+        if (editingUser) {
+            try {
+                const userRef = doc(firestore, 'users', editingUser.uid);
+                await updateDoc(userRef, {
+                    courseId: values.courseId,
+                    role: values.role,
+                    firstName: values.firstName,
+                    lastName: values.lastName,
+                });
+                toast({
+                    title: 'User Updated',
+                    description: `${values.firstName} ${values.lastName}'s profile has been updated.`,
+                });
+            } catch (error: any) {
+                console.error("Error updating user:", error);
+                toast({
+                    variant: 'destructive',
+                    title: 'Update Failed',
+                    description: error.message || 'An unexpected error occurred.',
+                });
+            } finally {
+                setIsSubmittingUser(false);
+                setIsUserDialogOpen(false);
+                userForm.reset();
+                setEditingUser(null);
+            }
+            return;
+        }
+
+        // --- Logic for CREATING a new user ---
+        const secondaryAppName = 'secondary-auth-app';
+        const secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+        const secondaryAuth = getAuthSecondary(secondaryApp);
+        
         try {
-          if (editingUser) {
-            // Logic for updating an existing user's profile
-            const userRef = doc(firestore, 'users', editingUser.uid);
-            await updateDoc(userRef, {
-              courseId: values.courseId,
-              role: values.role,
-              firstName: values.firstName,
-              lastName: values.lastName,
-            });
+            // 1. Create the user in Firebase Authentication using the secondary app
+            const randomPassword = Math.random().toString(36).slice(-8);
+            const userCredential = await createUserWithEmailAndPassword(secondaryAuth, values.email, randomPassword);
+            const newUid = userCredential.user.uid;
+
+            // 2. Create the user profile in Firestore using the primary (admin) firestore instance
+            const userProfileData = {
+                uid: newUid,
+                email: values.email,
+                courseId: values.courseId,
+                role: values.role,
+                firstName: values.firstName,
+                lastName: values.lastName,
+                status: 'active',
+            };
+            
+            const userDocRef = doc(firestore, 'users', newUid);
+            await setDoc(userDocRef, userProfileData);
+
             toast({
-              title: 'User Updated',
-              description: `${values.firstName} ${values.lastName}'s profile has been updated.`,
-            });
-          } else {
-            // Logic for CREATING a new user using the Server Action
-            const result = await createUser({
-              email: values.email,
-              courseId: values.courseId,
-              role: values.role as UserRole,
-              firstName: values.firstName,
-              lastName: values.lastName,
-            });
-    
-            if (result.success) {
-              toast({
                 title: 'User Created Successfully',
                 description: `Account for ${values.email} is ready.`,
-              });
-            } else {
-              // The server action returned an error
-              throw new Error(result.error || 'An unknown error occurred during user creation.');
-            }
-          }
+            });
+            
         } catch (error: any) {
-          console.error('Error submitting user form:', error);
-          toast({
-            variant: 'destructive',
-            title: 'Operation Failed',
-            description: error.message || 'An unexpected error occurred.',
-          });
+            console.error('Error creating new user:', error);
+            let errorMessage = 'An unexpected error occurred during user creation.';
+            if (error instanceof FirebaseError) {
+                switch (error.code) {
+                    case 'auth/email-already-in-use':
+                        errorMessage = 'This email address is already in use by another account.';
+                        break;
+                    case 'auth/invalid-email':
+                        errorMessage = 'The email address is not valid.';
+                        break;
+                    default:
+                        errorMessage = error.message;
+                        break;
+                }
+            } else if (error.message) {
+                errorMessage = error.message;
+            }
+            toast({
+                variant: 'destructive',
+                title: 'Operation Failed',
+                description: errorMessage,
+            });
         } finally {
-          setIsSubmittingUser(false);
-          setIsUserDialogOpen(false);
-          userForm.reset();
-          setEditingUser(null);
+            // 3. Clean up: sign out the new user from the secondary instance and delete the app
+            await signOut(secondaryAuth);
+            await deleteApp(secondaryApp);
+            
+            setIsSubmittingUser(false);
+            setIsUserDialogOpen(false);
+            userForm.reset();
+            setEditingUser(null);
         }
     };
 
@@ -1362,3 +1408,5 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    
