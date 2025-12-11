@@ -30,11 +30,7 @@ import {
   UserPlus,
   Edit,
   Trash2,
-  KeyRound,
 } from 'lucide-react';
-import type {
-  UserProfile,
-} from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,7 +47,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
   } from "@/components/ui/alert-dialog"
 import { Badge } from '@/components/ui/badge';
 import {
@@ -74,24 +69,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useAuth } from '@/firebase';
+import { useUser, useFirestore, useCollection } from '@/firebase';
 import { useMemoFirebase } from '@/firebase/provider';
-import { firebaseConfig } from '@/firebase/config';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
-import { FirebaseError } from 'firebase/app';
-import { initializeApp, deleteApp, getApp } from 'firebase/app';
-import { getAuth as getAuthSecondary } from 'firebase/auth';
 
 
 const adminSchema = z.object({
@@ -117,32 +99,14 @@ const sellerSchema = z.object({
   lng: z.coerce.number(),
 });
 
-const userSchema = z.object({
-  uid: z.string().optional(),
-  email: z.string().email({ message: 'Invalid email address.' }),
-  courseId: z.string().min(1, { message: 'Please select a course.' }),
-  role: z.string().min(1, { message: 'Please select a role.' }),
-  firstName: z.string().min(2, { message: 'First name is required.' }),
-  lastName: z.string().min(2, { message: 'Last name is required.' }),
-});
-
-
-type UserWithCourse = UserProfile & { courseName: string };
-
 function AdminDashboardTables() {
     const firestore = useFirestore();
-    const auth = useAuth();
     const { toast } = useToast();
     const { user } = useUser();
 
     const [isSellerDialogOpen, setIsSellerDialogOpen] = useState(false);
     const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
     const [isKoopAdminDialogOpen, setIsKoopAdminDialogOpen] = useState(false);
-    const [isUserDialogOpen, setIsUserDialogOpen] = useState(false);
-    const [editingUser, setEditingUser] = useState<UserWithCourse | null>(null);
-    const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
-    const [isDeleteUserAlertOpen, setIsDeleteUserAlertOpen] = useState(false);
-    const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
 
     const adminRolesQuery = useMemoFirebase(() => {
@@ -157,11 +121,6 @@ function AdminDashboardTables() {
     }, [firestore]);
     const { data: sellers, isLoading: isSellersLoading } = useCollection<Seller>(sellersQuery);
     
-    const usersQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return collection(firestore, 'users');
-    }, [firestore]);
-    const { data: users, isLoading: isUsersLoading } = useCollection<UserProfile>(usersQuery);
 
     const adminForm = useForm<z.infer<typeof adminSchema>>({
         resolver: zodResolver(adminSchema),
@@ -173,17 +132,6 @@ function AdminDashboardTables() {
         defaultValues: { name: '', lat: 0, lng: 0 },
     });
     
-    const userForm = useForm<z.infer<typeof userSchema>>({
-        resolver: zodResolver(userSchema),
-        defaultValues: {
-            uid: '',
-            email: '',
-            courseId: '',
-            role: '',
-            firstName: '',
-            lastName: '',
-        },
-    });
 
     useEffect(() => {
         if (!isKoopAdminDialogOpen) {
@@ -191,23 +139,6 @@ function AdminDashboardTables() {
         }
     }, [isKoopAdminDialogOpen, adminForm]);
 
-    useEffect(() => {
-        if (isUserDialogOpen) {
-          if (editingUser) {
-            userForm.reset({
-              uid: editingUser.uid,
-              email: editingUser.email,
-              courseId: editingUser.courseId,
-              role: editingUser.role,
-              firstName: editingUser.firstName,
-              lastName: editingUser.lastName,
-            });
-          }
-        } else {
-          userForm.reset({ uid: '', email: '', courseId: '', role: '', firstName: '', lastName: '' });
-          setEditingUser(null);
-        }
-    }, [isUserDialogOpen, editingUser, userForm]);
 
     function openEditSellerDialog(seller: Seller) {
         setEditingSeller(seller);
@@ -284,200 +215,6 @@ function AdminDashboardTables() {
         }
     }
 
-    const onUserSubmit = async (values: z.infer<typeof userSchema>) => {
-        if (!firestore) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Database service not available.' });
-            return;
-        }
-        setIsSubmittingUser(true);
-    
-        // If we are editing a user, we just update their Firestore profile
-        if (editingUser) {
-            try {
-                const userRef = doc(firestore, 'users', editingUser.uid);
-                await updateDoc(userRef, {
-                    courseId: values.courseId,
-                    role: values.role,
-                    firstName: values.firstName,
-                    lastName: values.lastName,
-                });
-                toast({
-                    title: 'User Updated',
-                    description: `${values.firstName} ${values.lastName}'s profile has been updated.`,
-                });
-            } catch (error: any) {
-                console.error("Error updating user:", error);
-                toast({
-                    variant: 'destructive',
-                    title: 'Update Failed',
-                    description: error.message || 'An unexpected error occurred.',
-                });
-            } finally {
-                setIsSubmittingUser(false);
-                setIsUserDialogOpen(false);
-                userForm.reset();
-                setEditingUser(null);
-            }
-            return;
-        }
-
-        // --- Logic for CREATING a new user ---
-        const secondaryAppName = 'secondary-auth-app';
-        let secondaryApp;
-        
-        try {
-            secondaryApp = getApp(secondaryAppName);
-        } catch (error) {
-            secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-        }
-        const secondaryAuth = getAuthSecondary(secondaryApp);
-        
-        try {
-            // 1. Create the user in Firebase Authentication using the secondary app
-            const randomPassword = Math.random().toString(36).slice(-8);
-            const userCredential = await createUserWithEmailAndPassword(secondaryAuth, values.email, randomPassword);
-            const newUid = userCredential.user.uid;
-
-            // 2. Create the user profile in Firestore using the primary (admin) firestore instance
-            const userProfileData = {
-                uid: newUid,
-                email: values.email,
-                courseId: values.courseId,
-                role: values.role,
-                firstName: values.firstName,
-                lastName: values.lastName,
-                status: 'active',
-            };
-            
-            const userDocRef = doc(firestore, 'users', newUid);
-            await setDoc(userDocRef, userProfileData);
-
-            toast({
-                title: 'User Created Successfully',
-                description: `Account for ${values.email} is ready.`,
-            });
-            
-        } catch (error: any) {
-            console.error('Error creating new user:', error);
-            let errorMessage = 'An unexpected error occurred during user creation.';
-            if (error instanceof FirebaseError) {
-                switch (error.code) {
-                    case 'auth/email-already-in-use':
-                        errorMessage = 'This email address is already in use by another account.';
-                        break;
-                    case 'auth/invalid-email':
-                        errorMessage = 'The email address is not valid.';
-                        break;
-                    default:
-                        errorMessage = error.message;
-                        break;
-                }
-            } else if (error.message) {
-                errorMessage = error.message;
-            }
-            toast({
-                variant: 'destructive',
-                title: 'Operation Failed',
-                description: errorMessage,
-            });
-        } finally {
-            // 3. Clean up: sign out the new user from the secondary instance and delete the app
-            if (secondaryAuth.currentUser) {
-                await signOut(secondaryAuth);
-            }
-            // Do not delete the app, it can be reused.
-            
-            setIsSubmittingUser(false);
-            setIsUserDialogOpen(false);
-            userForm.reset();
-            setEditingUser(null);
-        }
-    };
-
-    function openEditUserDialog(user: UserWithCourse) {
-        setEditingUser(user);
-        userForm.reset({
-          uid: user.uid,
-          email: user.email,
-          courseId: user.courseId || '',
-          role: user.role,
-          firstName: user.firstName,
-          lastName: user.lastName,
-        });
-        setIsUserDialogOpen(true);
-    }
-    
-    async function toggleUserStatus(user: UserProfile) {
-        if (!firestore) return;
-        const userRef = doc(firestore, 'users', user.uid);
-        const newStatus = user.status === 'active' ? 'inactive' : 'active';
-        try {
-            await updateDoc(userRef, { status: newStatus });
-            toast({
-                title: 'User Status Updated',
-                description: `${user.firstName} is now ${newStatus}.`
-            });
-        } catch (error) {
-            toast({
-                variant: 'destructive',
-                title: 'Status Update Failed',
-                description: (error as Error).message,
-            });
-        }
-    }
-
-    const handleDeleteUser = useCallback(async () => {
-        if (!firestore || !userToDelete) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Could not delete user. Service or user data missing.' });
-            return;
-        }
-
-        const userDocRef = doc(firestore, 'users', userToDelete.uid);
-
-        try {
-            await deleteDoc(userDocRef);
-            // Note: Deleting the Firebase Auth user requires a backend function (or Admin SDK)
-            // This is a common pattern: disable/delete the profile, then an admin cleans up the auth user.
-            toast({
-                title: 'User Profile Deleted',
-                description: `Profile for ${userToDelete.email} removed. IMPORTANT: Their login must be deleted separately from the Firebase Console.`,
-                duration: 10000
-            });
-        } catch (error) {
-            console.error("Failed to delete user profile:", error);
-            toast({
-                title: 'Profile Deletion Failed',
-                description: `Could not delete profile for ${userToDelete.email}. See console for details.`,
-                variant: 'destructive',
-            });
-        } finally {
-            setIsDeleteUserAlertOpen(false);
-            setUserToDelete(null);
-        }
-    }, [firestore, userToDelete, toast]);
-
-    const openDeleteUserDialog = (user: UserProfile) => {
-        setUserToDelete(user);
-        setIsDeleteUserAlertOpen(true);
-    };
-      
-    async function sendResetEmail(email: string) {
-        if (!auth) return;
-        try {
-            await sendPasswordResetEmail(auth, email);
-            toast({
-                title: "Password Reset Email Sent",
-                description: `An email has been sent to ${email} with instructions.`,
-            });
-        } catch(error) {
-            toast({
-                variant: "destructive",
-                title: "Failed to Send Email",
-                description: (error as Error).message || "An unknown error occurred.",
-            });
-        }
-    }
-
     async function onAdminSubmit(values: z.infer<typeof adminSchema>) {
         if (!firestore) return;
         const newAdminRef = doc(firestore, 'roles_koop_admin', values.uid);
@@ -522,18 +259,7 @@ function AdminDashboardTables() {
         });
     }
 
-    const usersWithCourseNames: UserWithCourse[] = useMemo(() => (users && sellers ? users
-        .map((user) => {
-          const seller = sellers.find((s) => String(s.id) === String(user.courseId));
-          return { ...user, courseName: seller?.name || 'Unknown Course' };
-        })
-        .sort((a, b) => {
-          const courseCompare = a.courseName.localeCompare(b.courseName);
-          if (courseCompare !== 0) return courseCompare;
-          return a.lastName.localeCompare(b.lastName);
-        }) : []), [users, sellers]);
-
-    const isLoading = isAdminRolesLoading || isSellersLoading || isUsersLoading;
+    const isLoading = isAdminRolesLoading || isSellersLoading;
 
 
     return (
@@ -904,254 +630,6 @@ function AdminDashboardTables() {
                 </Table>
                 </CardContent>
             </Card>
-
-            <Dialog open={isUserDialogOpen} onOpenChange={setIsUserDialogOpen}>
-                <Card className="shadow-lg">
-                <CardHeader>
-                    <CardTitle>Manage Users</CardTitle>
-                    <CardDescription>
-                    Create, view, and manage all registered users in the application.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                    <div className="flex justify-end">
-                        <Button onClick={() => setIsUserDialogOpen(true)}>
-                        <PlusCircle className="mr-2 h-4 w-4" /> Add User
-                        </Button>
-                    </div>
-                    <Separator />
-                    <Table>
-                    <TableHeader>
-                        <TableRow>
-                        <TableHead>Course</TableHead>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                    {isLoading ? (
-                        <TableRow>
-                        <TableCell colSpan={6} className="text-center">
-                            <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-                        </TableCell>
-                        </TableRow>
-                    ) : usersWithCourseNames.length > 0 ? (
-                        usersWithCourseNames.map((user) => (
-                        <TableRow key={user.uid}>
-                            <TableCell className="font-medium">
-                            {user.courseName}
-                            </TableCell>
-                            <TableCell>
-                            {user.email}
-                            </TableCell>
-                            <TableCell>{user.role}</TableCell>
-                            <TableCell>
-                            {user.firstName} {user.lastName}
-                            </TableCell>
-                            <TableCell>
-                            <Badge
-                                className={cn({
-                                'bg-green-500 text-white': user.status === 'active',
-                                'bg-gray-500 text-white': user.status === 'inactive',
-                                })}
-                            >
-                                {user.status === 'active' ? 'Active' : 'Inactive'}
-                            </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" className="h-8 w-8 p-0">
-                                        <MoreHorizontal className="h-4 w-4" />
-                                    </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                    <DropdownMenuItem onClick={() => openEditUserDialog(user)}>
-                                        <Edit className="mr-2 h-4 w-4" />
-                                        <span>Edit</span>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => sendResetEmail(user.email)}>
-                                        <KeyRound className="mr-2 h-4 w-4" />
-                                        <span>Send Password Reset</span>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => toggleUserStatus(user)}>
-                                        {user.status === 'active' ? (
-                                        <ShieldOff className="mr-2 h-4 w-4" />
-                                        ) : (
-                                        <ShieldCheck className="mr-2 h-4 w-4" />
-                                        )}
-                                        <span>{user.status === 'active' ? 'Deactivate' : 'Activate'}</span>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <AlertDialogTrigger asChild>
-                                        <DropdownMenuItem
-                                        className="text-red-600"
-                                        onSelect={(e) => {
-                                            e.preventDefault();
-                                            openDeleteUserDialog(user);
-                                        }}
-                                        >
-                                        <Trash2 className="mr-2 h-4 w-4" />
-                                        Delete User
-                                        </DropdownMenuItem>
-                                    </AlertDialogTrigger>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </TableCell>
-                        </TableRow>
-                        ))
-                    ) : (
-                        <TableRow>
-                            <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                                No users found in the database. Add one to get started.
-                            </TableCell>
-                        </TableRow>
-                    )}
-                    </TableBody>
-                    </Table>
-                </CardContent>
-                </Card>
-
-                <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{editingUser ? 'Edit User' : 'Add New User'}</DialogTitle>
-                    <DialogDescription>
-                    {editingUser ? 'Update the details for this user.' : 'Fill out the form to add a new user.'}
-                    </DialogDescription>
-                </DialogHeader>
-                <Form {...userForm}>
-                    <form
-                        onSubmit={userForm.handleSubmit(onUserSubmit)}
-                        className="space-y-6 py-4"
-                    >
-                        <div className="grid grid-cols-1 gap-6">
-                        <FormField
-                            control={userForm.control}
-                            name="courseId"
-                            render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>Course Name</FormLabel>
-                                <Select
-                                onValueChange={field.onChange}
-                                value={field.value}
-                                disabled={isSubmittingUser}
-                                >
-                                <FormControl>
-                                    <SelectTrigger>
-                                    <SelectValue placeholder="Select a course" />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    {sellers?.map((seller) => (
-                                    <SelectItem key={seller.id} value={seller.id}>
-                                        {seller.name}
-                                    </SelectItem>
-                                    ))}
-                                </SelectContent>
-                                </Select>
-                                <FormMessage />
-                            </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={userForm.control}
-                            name="email"
-                            render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>User Email</FormLabel>
-                                <FormControl>
-                                <Input placeholder="e.g. driver@pebble.com" {...field} disabled={!!editingUser || isSubmittingUser} />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={userForm.control}
-                            name="role"
-                            render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>Role</FormLabel>
-                                <Select
-                                onValueChange={field.onChange}
-                                value={field.value}
-                                disabled={isSubmittingUser}
-                                >
-                                <FormControl>
-                                    <SelectTrigger>
-                                    <SelectValue placeholder="Select a role" />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    <SelectItem value="Driver">Driver</SelectItem>
-                                    <SelectItem value="Seller">Seller</SelectItem>
-                                </SelectContent>
-                                </Select>
-                                <FormMessage />
-                            </FormItem>
-                            )}
-                        />
-                        </div>
-                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        <FormField
-                            control={userForm.control}
-                            name="firstName"
-                            render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>First Name</FormLabel>
-                                <FormControl>
-                                <Input placeholder="John" {...field} disabled={isSubmittingUser} />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={userForm.control}
-                            name="lastName"
-                            render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>Last Name</FormLabel>                        <FormControl>
-                                <Input placeholder="Doe" {...field} disabled={isSubmittingUser} />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                            )}
-                        />
-                        </div>
-                        <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setIsUserDialogOpen(false)} disabled={isSubmittingUser}>Cancel</Button>
-                        <Button type="submit" disabled={isSubmittingUser}>
-                            {isSubmittingUser && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {editingUser ? 'Save Changes' : 'Add User'}
-                        </Button>
-                        </DialogFooter>
-                    </form>
-                    </Form>
-                </DialogContent>
-            </Dialog>
-
-            <AlertDialog open={isDeleteUserAlertOpen} onOpenChange={setIsDeleteUserAlertOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This action cannot be undone. This will permanently delete the user profile for
-                            <span className="font-bold"> {userToDelete?.email}</span>. Their login account must be managed separately in the Firebase Console.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDeleteUser}>
-                            Continue
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
             </div>
         </div>
     )
@@ -1419,3 +897,5 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    

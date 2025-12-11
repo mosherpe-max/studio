@@ -8,7 +8,6 @@
  * Data Structure:
  * - A flat, top-level collection `/roles_koop_admin/{uid}` is used to manage global administrator roles. The document ID (`uid`) must match the Firebase Authentication UID of the user being granted admin privileges.
  * - A `/sellers/{sellerId}` collection stores information about each vendor.
- * - A `/users/{uid}` collection stores public profiles for non-admin users (Drivers, course-level sellers).
  *
  * Key Security Decisions:
  * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents. The exception is the creation of the very first admin document.
@@ -16,8 +15,6 @@
  * - Self-Status Check: Any authenticated user can attempt to read their own document within the admin collection (e.g., `/roles_koop_admin/my-uid`).
  * - Seller Management: Only Koop Admins can create, update, or delete seller documents.
  * - Seller Visibility: All authenticated users can read and list sellers to browse menus and course info.
- * - User Management: Only Koop Admins can create, update, or delete user profiles.
- * - User Visibility: Koop Admins can list all users. Individual users can read their own profile.
  * - Default Posture: All operations are denied by default unless explicitly allowed by these rules.
  */
 rules_version = '2';
@@ -95,19 +92,7 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isKoopAdmin(); // Create, update, delete
     }
-
-    /**
-     * @description Manages profiles for non-admin users (Drivers, Sellers).
-     * @path /users/{uid}
-     * @allow (read) Admins or the user themselves.
-     * @allow (list) Only Koop Admins can list all users.
-     * @allow (write) Only Koop Admins can create, update, or delete user profiles.
-     */
-    match /users/{uid} {
-      allow get: if isKoopAdmin() || isOwner(uid);
-      allow list: if isKoopAdmin();
-      allow create: if isKoopAdmin() && hasValidUidOnCreate(uid);
-      allow update, delete: if isKoopAdmin();
-    }
   }
 }
+
+    
