@@ -1,4 +1,3 @@
-
 {
   "entities": {
     "KoopAdmin": {
@@ -72,6 +71,45 @@
         }
       },
       "required": ["id", "name", "location", "status"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Represents a course-level user, either a Driver or a Seller Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "The Firebase Authentication UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "The user's email address, used for login."
+        },
+        "firstName": {
+          "type": "string",
+          "description": "The user's first name."
+        },
+        "lastName": {
+          "type": "string",
+          "description": "The user's last name."
+        },
+        "role": {
+          "type": "string",
+          "description": "The role assigned to the user.",
+          "enum": ["Driver", "Seller Admin"]
+        },
+        "sellerId": {
+          "type": "string",
+          "description": "The ID of the seller (golf course) this user is associated with."
+        },
+        "status": {
+            "type": "string",
+            "description": "The current status of the user account.",
+            "enum": ["active", "inactive"]
+        }
+      },
+      "required": ["uid", "email", "firstName", "lastName", "role", "sellerId", "status"]
     }
   },
   "auth": {
@@ -113,10 +151,24 @@
             }
           ]
         }
+      },
+      {
+        "path": "/users/{uid}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/entities/User"
+          },
+          "description": "Stores profile information for course-level users like Drivers and Seller Admins.",
+          "params": [
+            {
+                "name": "uid",
+                "description": "The Firebase Auth UID of the user."
+            }
+          ]
+        }
       }
     ],
-    "reasoning": "This design prioritizes security and scalability. A dedicated `/roles_koop_admin` collection manages admin privileges based on UID existence, simplifying rules. The `/sellers` collection is world-readable for authenticated users but writable only by admins. This structure separates global admins from operational users, ensuring clear permission boundaries and data organization."
+    "reasoning": "This design prioritizes security and scalability. A dedicated `/roles_koop_admin` collection manages admin privileges. The `/sellers` collection is world-readable but admin-writable. The `/users` collection stores profiles for operational staff, manageable only by Koop Admins, ensuring clear permission boundaries and data organization."
   }
 }
-
-    

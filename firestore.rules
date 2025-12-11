@@ -1,22 +1,4 @@
 
-/**
- * This ruleset enforces a Role-Based Access Control (RBAC) model for the application.
- *
- * Core Philosophy:
- * The security model revolves around a central `roles_koop_admin` collection that serves as a definitive list of application administrators. A user's administrative status is determined solely by the existence of a document corresponding to their UID within this collection. This lookup-based approach ensures a single source of truth for high-level permissions.
- *
- * Data Structure:
- * - A flat, top-level collection `/roles_koop_admin/{uid}` is used to manage global administrator roles. The document ID (`uid`) must match the Firebase Authentication UID of the user being granted admin privileges.
- * - A `/sellers/{sellerId}` collection stores information about each vendor.
- *
- * Key Security Decisions:
- * - Admin Management: Only existing Koop Admins are permitted to add, remove, or modify other admin documents. The exception is the creation of the very first admin document.
- * - Admin Visibility: The ability to list all administrators is restricted to other administrators.
- * - Self-Status Check: Any authenticated user can attempt to read their own document within the admin collection (e.g., `/roles_koop_admin/my-uid`).
- * - Seller Management: Only Koop Admins can create, update, or delete seller documents.
- * - Seller Visibility: All authenticated users can read and list sellers to browse menus and course info.
- * - Default Posture: All operations are denied by default unless explicitly allowed by these rules.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -25,40 +7,22 @@ service cloud.firestore {
     // Helper Functions
     // ------------------------------------------------------------------------
 
-    /**
-     * Returns true if the user is authenticated.
-     */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /**
-     * Returns true if the authenticated user's UID matches the provided userId.
-     * This is the foundation for document ownership rules.
-     */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /**
-     * Returns true if the requesting user is a global Koop Admin.
-     * Checks for the existence of the user's UID in the admin roles collection.
-     */
     function isKoopAdmin() {
       return isSignedIn() && exists(/databases/$(database)/documents/roles_koop_admin/$(request.auth.uid));
     }
 
-    /**
-     * Validates that on document creation, the 'uid' field within the document
-     * data correctly matches the document's ID from the path.
-     */
     function hasValidUidOnCreate(uid) {
       return request.resource.data.id == uid;
     }
 
-    /**
-     * Validates that the 'id' field is immutable on update operations.
-     */
     function isIdImmutable() {
       return request.resource.data.id == resource.data.id;
     }
@@ -68,31 +32,22 @@ service cloud.firestore {
     // Collection Rules
     // ------------------------------------------------------------------------
 
-    /**
-     * @description Manages documents that grant global Koop Admin privileges.
-     * @path /roles_koop_admin/{uid}
-     */
     match /roles_koop_admin/{uid} {
       allow get: if isOwner(uid) || isKoopAdmin(); 
       allow list: if isKoopAdmin();
-      // Allow creation if the requester is an admin, OR if the user is creating their own doc for the first time.
-      // This rule is critical for bootstrapping the first admin user.
       allow create: if (isKoopAdmin() || (isOwner(uid) && !exists(/databases/$(database)/documents/roles_koop_admin/$(uid)))) && hasValidUidOnCreate(uid);
       allow update: if isKoopAdmin() && isIdImmutable();
       allow delete: if isKoopAdmin();
     }
 
-    /**
-     * @description Manages seller information (e.g., golf courses).
-     * @path /sellers/{sellerId}
-     * @allow (read) Any authenticated user can read seller information.
-     * @allow (write) Only Koop Admins can create, update, or delete sellers.
-     */
     match /sellers/{sellerId} {
       allow read: if isSignedIn();
       allow write: if isKoopAdmin(); // Create, update, delete
     }
+
+    match /users/{uid} {
+      allow get: if isKoopAdmin() || isOwner(uid);
+      allow list, write: if isKoopAdmin();
+    }
   }
 }
-
-    
