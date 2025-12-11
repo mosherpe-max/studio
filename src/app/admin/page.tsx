@@ -57,6 +57,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import {
   Form,
@@ -131,7 +132,6 @@ const userSchema = z.object({
 
 function AdminDashboardTables() {
     const firestore = useFirestore();
-    const primaryApp = useFirebaseApp();
     const { toast } = useToast();
     const { user } = useUser();
 
@@ -287,7 +287,7 @@ function AdminDashboardTables() {
         } catch (error: any) {
             console.error("Error managing user:", error);
             let message = 'An unexpected error occurred.';
-            if (error.code === 'auth/email-already-exists') {
+            if (error.code === 'auth/email-already-in-use') {
                 message = 'A user with this email already exists.';
             } else if (error.code) {
                 message = error.code;
