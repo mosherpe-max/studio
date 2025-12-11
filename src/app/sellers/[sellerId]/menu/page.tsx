@@ -29,12 +29,11 @@ interface CartItem {
 }
 
 const CATEGORY_ORDER: MenuItem['category'][] = ['beer', 'cocktails', 'soft-drinks', 'snacks'];
+const SELLER_ID = '1'; // Hardcoding to seller ID 1
 
 function MenuPage() {
-  const params = useParams();
-  const sellerId = params.sellerId as string;
-  const seller = getSellerById(sellerId);
-  const menu = getMenuBySellerId(sellerId);
+  const seller = getSellerById(SELLER_ID);
+  const menu = getMenuBySellerId(SELLER_ID);
   
   const availableCategories = Array.from(new Set(menu.map(item => item.category)));
   const sortedCategories = CATEGORY_ORDER.filter(category => availableCategories.includes(category));
