@@ -17,13 +17,13 @@ interface CreateUserResult {
   error?: string;
 }
 
+// Initialize Firebase Admin SDK only if it hasn't been initialized yet.
 if (!admin.apps.length) {
   try {
+    // This will use the service account credentials from the environment.
     admin.initializeApp();
   } catch (error: any) {
     console.error('Firebase Admin initialization error:', error.stack);
-    // In a real app, you might want to throw an error here or handle it differently.
-    // For this context, we'll log it and let the function fail downstream.
   }
 }
 
@@ -45,7 +45,7 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
     try {
       userRecord = await auth.getUserByEmail(email);
       uid = userRecord.uid;
-      // If user exists, we'll just ensure their Firestore profile is correct.
+      // If user exists, we'll just ensure their Firestore profile is correct. This is "self-healing".
     } catch (error: any) {
       // If the error code is 'auth/user-not-found', we can create a new user.
       if (error.code === 'auth/user-not-found') {
@@ -59,11 +59,12 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
         });
         uid = userRecord.uid;
       } else {
-        // If it's another auth error (e.g., invalid email), re-throw it.
+        // If it's another auth error (e.g., invalid email format), re-throw it.
         throw error;
       }
     }
     
+    // Once we have a UID (either from an existing or new user), create their Firestore profile.
     const userProfileData = {
       uid,
       email,
