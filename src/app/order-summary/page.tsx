@@ -11,7 +11,7 @@ const MOCK_CART = [
   { itemId: 'an-item-1', quantity: 2 },
   { itemId: 'an-item-3', quantity: 1 },
 ];
-const MOCK_SELLER_ID = '2';
+const MOCK_SELLER_ID = '1';
 
 export default function OrderSummaryPage() {
   const menu = getMenuBySellerId(MOCK_SELLER_ID);
