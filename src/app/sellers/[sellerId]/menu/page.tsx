@@ -6,22 +6,13 @@ import { getMenuBySellerId, getSellerById, MenuItem } from '@/lib/placeholder-da
 import { notFound, useParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Beer, Cookie, CupSoda, GlassWater, ShoppingCart } from 'lucide-react';
+import { ShoppingCart } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
-import { Badge } from '@/components/ui/badge';
 import { QuantitySelector } from '@/components/quantity-selector';
 import { useState } from 'react';
-import { cn } from '@/lib/utils';
 
 // Note: This is a simplified client component to manage cart state.
 // In a real app, this would be handled by a global state manager (e.g., Context, Zustand, Redux).
-
-const categoryIcons = {
-  beer: <Beer className="h-5 w-5" />,
-  snacks: <Cookie className="h-5 w-5" />,
-  'soft-drinks': <CupSoda className="h-5 w-5" />,
-  cocktails: <GlassWater className="h-5 w-5" />,
-};
 
 interface CartItem {
     item: MenuItem;
@@ -95,30 +86,24 @@ function MenuPage() {
                 ))}
             </div>
 
-            <div className="grid gap-6">
+            <div className="grid gap-4">
                 {filteredMenu.map(item => (
-                <Card key={item.id} className="flex flex-col sm:flex-row items-start overflow-hidden shadow-sm">
-                    <div className="p-4 flex flex-col justify-between flex-grow w-full">
-                        <div>
-                            <div className="flex justify-between items-start">
-                                <CardTitle className="text-lg font-headline">{item.name}</CardTitle>
-                                <Badge variant="secondary" className="flex items-center gap-1">
-                                    {categoryIcons[item.category]}
-                                    <span className="capitalize">{item.category.replace('-', ' ')}</span>
-                                </Badge>
-                            </div>
-                            <CardDescription className="mt-1">{item.description}</CardDescription>
-                        </div>
-                        <div className="flex justify-between items-center mt-4">
-                            <p className="text-lg font-semibold text-primary">
+                <Card key={item.id} className="shadow-sm">
+                    <CardContent className="p-4 flex items-center justify-between">
+                        <div className="flex-1 pr-4">
+                            <CardTitle className="text-lg font-headline">{item.name}</CardTitle>
+                            <CardDescription className="mt-1 truncate">{item.description}</CardDescription>
+                             <p className="text-md font-semibold text-primary mt-2">
                                 ${item.price.toFixed(2)}
                             </p>
+                        </div>
+                        <div className="flex-shrink-0">
                             <QuantitySelector 
                                 onQuantityChange={(quantity) => handleQuantityChange(item, quantity)} 
                                 initialQuantity={cart.find(c => c.item.id === item.id)?.quantity || 0}
                             />
                         </div>
-                    </div>
+                    </CardContent>
                 </Card>
                 ))}
             </div>
