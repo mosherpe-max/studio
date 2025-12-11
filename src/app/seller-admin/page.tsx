@@ -1,16 +1,17 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+import { useRouter } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MoreHorizontal, PlusCircle, FileDown } from 'lucide-react';
-import { getMenuBySellerId, MenuItem, dailySales, getSellerById } from '@/lib/placeholder-data';
+import { MoreHorizontal, PlusCircle, FileDown, Loader2 } from 'lucide-react';
+import { getMenuBySellerId, MenuItem, dailySales, Seller, UserProfile } from '@/lib/placeholder-data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +58,9 @@ import {
 } from "@/components/ui/select";
 import { useToast } from '@/hooks/use-toast';
 import { format, parseISO } from 'date-fns';
+import { useUser, useFirestore, useDoc } from '@/firebase';
+import { useMemoFirebase } from '@/firebase/provider';
+import { doc } from 'firebase/firestore';
 
 const menuItemSchema = z.object({
   id: z.string().optional(),
@@ -70,18 +74,35 @@ type MenuItemWithStatus = MenuItem & { status: 'Available' | 'Unavailable' };
 
 const categories: (MenuItem['category'] | 'all')[] = ['all', 'beer', 'cocktails', 'soft-drinks', 'snacks'];
 
-const SELLER_ID = '2'; // Assuming this dashboard is for a default seller
-
 export default function SellerAdminDashboard() {
   const { toast } = useToast();
-  const [menu, setMenu] = useState<MenuItemWithStatus[]>(() => 
-    getMenuBySellerId(SELLER_ID).map(item => ({...item, status: 'Available'}))
-  );
+  const router = useRouter();
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+
+  const userProfileRef = useMemoFirebase(() => user && firestore ? doc(firestore, 'users', user.uid) : null, [user, firestore]);
+  const { data: userProfile, isLoading: isProfileLoading } = useDoc<UserProfile>(userProfileRef);
+
+  const sellerRef = useMemoFirebase(() => userProfile && firestore ? doc(firestore, 'sellers', userProfile.sellerId) : null, [userProfile, firestore]);
+  const { data: seller, isLoading: isSellerLoading } = useDoc<Seller>(sellerRef);
+
+  const [menu, setMenu] = useState<MenuItemWithStatus[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItemWithStatus | null>(null);
   const [filterCategory, setFilterCategory] = useState<MenuItem['category'] | 'all'>('all');
 
-  const seller = getSellerById(SELLER_ID);
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/seller-admin/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  useEffect(() => {
+      if (seller) {
+          const initialMenu = getMenuBySellerId(seller.id).map(item => ({ ...item, status: 'Available' as const }));
+          setMenu(initialMenu);
+      }
+  }, [seller]);
 
   const form = useForm<z.infer<typeof menuItemSchema>>({
     resolver: zodResolver(menuItemSchema),
@@ -112,17 +133,16 @@ export default function SellerAdminDashboard() {
 
   function onSubmit(values: z.infer<typeof menuItemSchema>) {
     if (editingItem) {
-        // Update existing item
-        setMenu(prevMenu => prevMenu.map(item => item.id === editingItem.id ? { ...item, ...values } : item));
+        setMenu(prevMenu => prevMenu.map(item => item.id === editingItem.id ? { ...item, ...values, price: Number(values.price) } : item));
         toast({
             title: "Item Updated",
             description: `${values.name} has been updated.`,
         });
     } else {
-        // Add new item
         const newItem: MenuItemWithStatus = {
             id: `new-item-${Math.random()}`,
             ...values,
+            price: Number(values.price),
             image: `https://picsum.photos/seed/${Math.random()}/200/200`,
             status: 'Available',
         };
@@ -173,8 +193,8 @@ export default function SellerAdminDashboard() {
     }
 
     const csvContent = [
-        "Date,UserID,Transactions,Sales", // Header row
-        `${saleData.date},${saleData.userId},${saleData.transactions},${saleData.sales.toFixed(2)}` // Data row
+        "Date,UserID,Transactions,Sales",
+        `${saleData.date},${saleData.userId},${saleData.transactions},${saleData.sales.toFixed(2)}`
     ].join("\n");
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -196,6 +216,29 @@ export default function SellerAdminDashboard() {
   const filteredMenu = filterCategory === 'all' 
     ? menu 
     : menu.filter(item => item.category === filterCategory);
+
+  if (isUserLoading || isProfileLoading || isSellerLoading) {
+      return (
+          <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <p className="ml-4">Loading Dashboard...</p>
+          </div>
+      );
+  }
+
+  if (!userProfile || !seller) {
+      return (
+          <div className="container mx-auto px-4 py-8">
+              <Card>
+                  <CardHeader><CardTitle>Error</CardTitle></CardHeader>
+                  <CardContent>
+                      <p>Could not load your seller profile or assigned course. Please contact an administrator.</p>
+                      <Button onClick={() => router.push('/seller-admin/login')} className="mt-4">Go to Login</Button>
+                  </CardContent>
+              </Card>
+          </div>
+      )
+  }
 
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
@@ -420,3 +463,5 @@ export default function SellerAdminDashboard() {
     </div>
   );
 }
+
+    
