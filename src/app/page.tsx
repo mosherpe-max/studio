@@ -44,7 +44,7 @@ export default function HomePage() {
             Turn Convenience into Revenue
           </h1>
           <p className="mt-4 max-w-2xl mx-auto text-lg text-neutral-200">
-            Get drinks, snacks, and more delivered right to your location on the golf course.
+            Provide immediate food and beverage service to your golfers anywhere on your golf course, never miss a sales opportunity again
           </p>
           <div className="mt-8 flex justify-center gap-4">
             <Button size="lg" asChild className="bg-primary hover:bg-primary/90 text-primary-foreground">
