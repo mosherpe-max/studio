@@ -57,7 +57,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import {
   Form,
@@ -77,12 +76,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useUser, useFirestore, useCollection } from '@/firebase';
+import { useUser, useFirestore, useCollection, useFirebaseApp } from '@/firebase';
 import { useMemoFirebase } from '@/firebase/provider';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
-import { manageUser } from './actions';
+import { initializeApp, getApp, deleteApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, updateProfile, updateEmail, updatePassword } from 'firebase/auth';
+import { firebaseConfig } from '@/firebase/config';
 
 const adminSchema = z.object({
   uid: z.string().min(1, { message: 'User ID is required.' }),
@@ -130,6 +131,7 @@ const userSchema = z.object({
 
 function AdminDashboardTables() {
     const firestore = useFirestore();
+    const primaryApp = useFirebaseApp();
     const { toast } = useToast();
     const { user } = useUser();
 
@@ -240,19 +242,62 @@ function AdminDashboardTables() {
     }
 
     async function onUserSubmit(values: z.infer<typeof userSchema>) {
-        const result = await manageUser(values);
-        if (result.success) {
-            toast({
-                title: editingUser ? 'User Updated' : 'User Created',
-                description: result.message,
-            });
+        if (!firestore) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Firestore is not available.' });
+            return;
+        }
+
+        const isNewUser = !editingUser;
+        const { email, firstName, lastName, role, sellerId, status } = values;
+
+        let secondaryApp: FirebaseApp | null = null;
+        const secondaryAppName = 'secondary-auth-app';
+
+        try {
+            if (isNewUser) {
+                // --- Create New User Flow ---
+                // 1. Initialize a secondary Firebase app to create the user
+                try {
+                    secondaryApp = getApp(secondaryAppName);
+                } catch (error) {
+                    secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+                }
+                const secondaryAuth = getAuth(secondaryApp);
+
+                // 2. Create the user in Firebase Auth
+                const userCredential = await createUserWithEmailAndPassword(secondaryAuth, email, `passwd_${Math.random()}`);
+                const newAuthUser = userCredential.user;
+                await updateProfile(newAuthUser, { displayName: `${firstName} ${lastName}` });
+                
+                // 3. Create the user profile in Firestore using the primary admin connection
+                const userProfile = { uid: newAuthUser.uid, email, firstName, lastName, role, sellerId, status };
+                await setDoc(doc(firestore, 'users', newAuthUser.uid), userProfile);
+                
+                toast({ title: 'User Created', description: `Account for ${email} has been created.` });
+            } else {
+                // --- Update Existing User Flow ---
+                const userId = editingUser!.uid;
+                const userProfile = { uid: userId, email, firstName, lastName, role, sellerId, status };
+                await setDoc(doc(firestore, 'users', userId), userProfile, { merge: true });
+                toast({ title: 'User Updated', description: `Account for ${email} has been updated.` });
+            }
+            
             setIsUserDialogOpen(false);
-        } else {
-            toast({
-                variant: 'destructive',
-                title: 'Operation Failed',
-                description: result.message,
-            });
+
+        } catch (error: any) {
+            console.error("Error managing user:", error);
+            let message = 'An unexpected error occurred.';
+            if (error.code === 'auth/email-already-exists') {
+                message = 'A user with this email already exists.';
+            } else if (error.code) {
+                message = error.code;
+            }
+            toast({ variant: 'destructive', title: 'Operation Failed', description: message });
+        } finally {
+            // Clean up the secondary app instance
+            if (secondaryApp) {
+                await deleteApp(secondaryApp);
+            }
         }
     }
 
@@ -640,3 +685,5 @@ export default function AdminDashboard() {
     return null;
 }
   
+
+    
