@@ -77,13 +77,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useUser, useFirestore, useCollection, useFirebaseApp } from '@/firebase';
+import { useUser, useFirestore, useCollection, useAuth } from '@/firebase';
 import { useMemoFirebase } from '@/firebase/provider';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
 import { initializeApp, getApp, deleteApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, createUserWithEmailAndPassword, updateProfile, updateEmail, updatePassword } from 'firebase/auth';
+import { getAuth as getAuthSecondary, createUserWithEmailAndPassword, updateProfile, sendPasswordResetEmail, Auth } from 'firebase/auth';
 import { firebaseConfig } from '@/firebase/config';
 
 const adminSchema = z.object({
@@ -132,6 +132,7 @@ const userSchema = z.object({
 
 function AdminDashboardTables() {
     const firestore = useFirestore();
+    const auth = useAuth();
     const { toast } = useToast();
     const { user } = useUser();
 
@@ -242,8 +243,8 @@ function AdminDashboardTables() {
     }
 
     async function onUserSubmit(values: z.infer<typeof userSchema>) {
-        if (!firestore) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Firestore is not available.' });
+        if (!firestore || !auth) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Firestore or Auth service is not available.' });
             return;
         }
 
@@ -262,7 +263,7 @@ function AdminDashboardTables() {
                 } catch (error) {
                     secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
                 }
-                const secondaryAuth = getAuth(secondaryApp);
+                const secondaryAuth = getAuthSecondary(secondaryApp);
 
                 // 2. Create the user in Firebase Auth
                 const userCredential = await createUserWithEmailAndPassword(secondaryAuth, email, `passwd_${Math.random()}`);
@@ -273,7 +274,13 @@ function AdminDashboardTables() {
                 const userProfile = { uid: newAuthUser.uid, email, firstName, lastName, role, sellerId, status };
                 await setDoc(doc(firestore, 'users', newAuthUser.uid), userProfile);
                 
-                toast({ title: 'User Created', description: `Account for ${email} has been created.` });
+                // 4. Send password reset email for initial setup
+                await sendPasswordResetEmail(auth, email);
+
+                toast({ 
+                    title: 'User Created & Email Sent', 
+                    description: `Account for ${email} has been created. A password setup email has been sent.` 
+                });
             } else {
                 // --- Update Existing User Flow ---
                 const userId = editingUser!.uid;

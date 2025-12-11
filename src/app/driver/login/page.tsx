@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -46,7 +48,14 @@ export default function DriverLoginPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+                <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Password</Label>
+                     <Link href="/forgot-password" passHref legacyBehavior>
+                        <a className="text-sm font-medium text-primary hover:underline">
+                            Forgot Password?
+                        </a>
+                    </Link>
+                </div>
               <Input 
                 id="password" 
                 type="password" 
