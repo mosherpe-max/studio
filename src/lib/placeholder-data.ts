@@ -69,8 +69,10 @@ export const menus: Record<string, MenuItem[]> = {
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
     { id: 'an-item-2', name: 'Sweet Tea', description: 'Freshly brewed and perfectly sweet.', price: 2.00, category: 'soft-drinks', image: 'https://picsum.photos/seed/drink2/200/200' },
     { id: 'an-item-3', name: 'Import Beer', description: 'Choice of popular imported lagers.', price: 5.00, category: 'beer', image: 'https://picsum.photos/seed/beer3/200/200' },
-    { id: 'an-item-4', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
-    { id: 'an-item-5', name: 'Transfusion', description: 'A classic golf course cocktail with vodka, grape juice, and ginger ale.', price: 8.00, category: 'cocktails', image: 'https://picsum.photos/seed/cocktail1/200/200' },
+    { id: 'an-item-4', name: 'Classic Domestic Beer', description: 'A crisp, light, and refreshing American lager.', price: 4.00, category: 'beer', image: 'https://picsum.photos/seed/beer1/200/200' },
+    { id: 'an-item-5', name: 'Craft IPA', description: 'A hoppy and aromatic India Pale Ale from a local brewery.', price: 6.50, category: 'beer', image: 'https://picsum.photos/seed/beer2/200/200' },
+    { id: 'an-item-6', name: 'Georgia Peach Ice Cream Sandwich', description: 'A local favorite.', price: 2.00, category: 'snacks', image: 'https://picsum.photos/seed/snack3/200/200' },
+    { id: 'an-item-7', name: 'Transfusion', description: 'A classic golf course cocktail with vodka, grape juice, and ginger ale.', price: 8.00, category: 'cocktails', image: 'https://picsum.photos/seed/cocktail1/200/200' },
   ],
   '2': [
     { id: 'an-item-1', name: 'Pimento Cheese Sandwich', description: 'A Masters tradition.', price: 1.50, category: 'snacks', image: 'https://picsum.photos/seed/snack2/200/200' },
