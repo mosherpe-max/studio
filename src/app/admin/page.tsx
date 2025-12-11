@@ -88,7 +88,7 @@ import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, upda
 import type { Seller } from '@/lib/placeholder-data';
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
-import { initializeApp, deleteApp } from 'firebase/app';
+import { initializeApp, deleteApp, getApp } from 'firebase/app';
 import { getAuth as getAuthSecondary } from 'firebase/auth';
 
 
