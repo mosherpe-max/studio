@@ -1,9 +1,8 @@
 'use server';
 
-import { UserRole } from '@/lib/placeholder-data';
+import type { UserRole } from '@/lib/placeholder-data';
 import * as admin from 'firebase-admin';
 
-// This is the shape of the data we expect from the client.
 interface CreateUserInput {
   email: string;
   courseId: string;
@@ -12,16 +11,20 @@ interface CreateUserInput {
   lastName: string;
 }
 
-// This is the shape of the data we'll return to the client.
 interface CreateUserResult {
   success: boolean;
   uid?: string;
   error?: string;
 }
 
-// Ensure the Firebase Admin SDK is initialized, but only once.
 if (!admin.apps.length) {
-  admin.initializeApp();
+  try {
+    admin.initializeApp();
+  } catch (error: any) {
+    console.error('Firebase Admin initialization error:', error.stack);
+    // In a real app, you might want to throw an error here or handle it differently.
+    // For this context, we'll log it and let the function fail downstream.
+  }
 }
 
 const db = admin.firestore();
@@ -42,13 +45,14 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
     try {
       userRecord = await auth.getUserByEmail(email);
       uid = userRecord.uid;
+      // If user exists, we'll just ensure their Firestore profile is correct.
     } catch (error: any) {
       // If the error code is 'auth/user-not-found', we can create a new user.
       if (error.code === 'auth/user-not-found') {
-        const randomPassword = Math.random().toString(36).slice(-10); // Create a secure random password
+        const randomPassword = Math.random().toString(36).slice(-10); 
         userRecord = await auth.createUser({
           email,
-          emailVerified: true, // Or false, depending on your flow
+          emailVerified: true, 
           password: randomPassword,
           displayName: `${firstName} ${lastName}`,
           disabled: false,
@@ -60,9 +64,6 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
       }
     }
     
-    // Now, create or update the user's profile in Firestore.
-    // The `set` command will create the document if it doesn't exist,
-    // or completely overwrite it if it does. This is useful for self-healing.
     const userProfileData = {
       uid,
       email,
@@ -76,17 +77,16 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
     const userDocRef = db.collection('users').doc(uid);
     await userDocRef.set(userProfileData);
 
-    // Return a success response with the new user's UID.
     return { success: true, uid };
 
   } catch (error: any) {
     console.error('SERVER ACTION ERROR - createUser:', error);
     
-    // Return a descriptive error message to the client.
     let errorMessage = 'An unexpected server error occurred.';
     if (error.code) { // Firebase errors have a 'code' property
         switch (error.code) {
             case 'auth/email-already-exists':
+                // This case is handled by the self-healing logic, but we keep it as a fallback.
                 errorMessage = 'This email is already in use by another account.';
                 break;
             case 'auth/invalid-email':
@@ -102,5 +102,3 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
     return { success: false, error: errorMessage };
   }
 }
-
-    

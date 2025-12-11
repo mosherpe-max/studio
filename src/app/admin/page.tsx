@@ -315,7 +315,7 @@ function AdminDashboardTables() {
             if (result.success) {
               toast({
                 title: 'User Created Successfully',
-                description: `Account for ${values.email} is ready. A password reset email can now be sent.`,
+                description: `Account for ${values.email} is ready.`,
               });
             } else {
               // The server action returned an error
@@ -1362,13 +1362,3 @@ export default function AdminDashboard() {
     return null;
 }
   
-
-    
-
-    
-
-    
-
-    
-
-    
