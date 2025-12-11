@@ -40,6 +40,7 @@ function MenuPage() {
   const sortedCategories = CATEGORY_ORDER.filter(category => availableCategories.includes(category));
 
   const getDefaultCategory = () => {
+    if (availableCategories.length === 0) return '';
     if (availableCategories.includes('beer')) {
       return 'beer';
     }
