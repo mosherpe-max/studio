@@ -82,7 +82,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useAuth, firebaseConfig } from '@/firebase';
+import { useUser, useFirestore, useCollection, useAuth } from '@/firebase';
+import { useMemoFirebase } from '@/firebase/provider';
+import { firebaseConfig } from '@/firebase/config';
 import { useRouter } from 'next/navigation';
 import { collection, doc, getDoc, getDocs, query, limit, deleteDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { Seller } from '@/lib/placeholder-data';
@@ -322,10 +324,11 @@ function AdminDashboardTables() {
         // --- Logic for CREATING a new user ---
         const secondaryAppName = 'secondary-auth-app';
         let secondaryApp;
+        
         try {
-            secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-        } catch (error) {
             secondaryApp = getApp(secondaryAppName);
+        } catch (error) {
+            secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
         }
         const secondaryAuth = getAuthSecondary(secondaryApp);
         
@@ -379,12 +382,10 @@ function AdminDashboardTables() {
             });
         } finally {
             // 3. Clean up: sign out the new user from the secondary instance and delete the app
-            if (secondaryAuth) {
+            if (secondaryAuth.currentUser) {
                 await signOut(secondaryAuth);
             }
-            if (secondaryApp) {
-                await deleteApp(secondaryApp);
-            }
+            // Do not delete the app, it can be reused.
             
             setIsSubmittingUser(false);
             setIsUserDialogOpen(false);
@@ -1418,5 +1419,3 @@ export default function AdminDashboard() {
     return null;
 }
   
-
-    
