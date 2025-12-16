@@ -12,7 +12,7 @@ import { QuantitySelector } from '@/components/quantity-selector';
 import { useState } from 'react';
 
 // Note: This is a simplified client component to manage cart state.
-// In a real app, this would be handled by a global state manager (e.g., Context, Zustand, Redux).
+// In a real app, this would be handled by a global state manager (e.g., Zustand, Redux).
 
 interface CartItem {
     item: MenuItem;
